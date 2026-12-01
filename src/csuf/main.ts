@@ -6,7 +6,9 @@ import { IS_TOUCH, QUALITY } from '../core/device';
 import { SeededRandom } from '../core/random';
 import { HAND_LAYOUT, loadCampus, type BuildingSpec, type CampusData, type Pt } from './campusData';
 import { buildBuildings } from './buildings';
-import { buildLandscape } from './landscape';
+import { buildLandscape, SHARED_POOL } from './landscape';
+import { SHARED } from './shading';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { buildSigns } from './signs';
 import { Explorer, type ExploreMode } from './explorer';
 import { createSky, PRESETS, skyEnvironment, type TimeOfDay } from './sky';
@@ -16,12 +18,21 @@ import { pointInPoly } from './geom';
 const container = document.getElementById('app')!;
 const renderer = createRenderer(container);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.3, 9000);
+const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.3, 6000);
 const post = createPostProcessing(renderer, scene, camera);
 post.film.uniforms.uVignette.value = 0.22;
 post.film.uniforms.uGrain.value = 0.02;
 post.film.uniforms.uAberration.value = 0.6;
 post.bloom.strength = 0.35;
+// Ground-truth AO: contact shadows under eaves, fins, benches and trees (desktop only).
+let gtao: GTAOPass | null = null;
+if (!IS_TOUCH) {
+  gtao = new GTAOPass(scene, camera, container.clientWidth, container.clientHeight);
+  gtao.updateGtaoMaterial({ radius: 2.2, distanceExponent: 1.4, thickness: 1.5, scale: 1.1, samples: 12 });
+  gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+  gtao.blendIntensity = 0.9;
+  post.composer.insertPass(gtao, 1);
+}
 const hud = new DebugHud(renderer);
 
 const loading = document.createElement('div');
@@ -67,6 +78,10 @@ scene.traverse((o) => {
   if (o.name === 'lamp-heads') lampMats.push(m);
 });
 
+// Distance culling for small-detail instance cells (see InstanceBatch.build).
+const culled: THREE.Object3D[] = [];
+scene.traverse((o) => { if (o.userData.cull) culled.push(o); });
+
 const explorer = new Explorer(camera, renderer.domElement, [...buildings.filter((b) => !b.canopy).map((b) => b.ring), ...land.blockers]);
 // overview starts centred on the campus
 {
@@ -89,7 +104,8 @@ function setTime(t: TimeOfDay): void {
   if (!envCache.has(t)) envCache.set(t, skyEnvironment(renderer, p));
   scene.environment = envCache.get(t)!;
   scene.environmentIntensity = t === 'night' ? 0.25 : 1;
-  for (const m of glassMats) { m.emissive.set(0xffc27a); m.emissiveIntensity = p.windowGlow * 0.35; }
+  SHARED.uNight.value = p.windowGlow;
+  if (SHARED_POOL.material) SHARED_POOL.material.opacity = t === 'night' ? 0.55 : t === 'golden' ? 0.12 : 0;
   for (const m of lampMats) m.emissiveIntensity = p.lampGlow;
   post.bloom.strength = t === 'night' ? 0.8 : 0.35;
   ui?.setTime(t);
@@ -154,6 +170,8 @@ renderer.setAnimationLoop((t) => {
   sun.position.copy(focus).addScaledVector(PRESETS[time].sunDir, 1200);
 
   hud.beginFrame();
+  SHARED.uTime.value = timer.getElapsed();
+  for (const o of culled) { const c = o.userData.cull; o.visible = Math.hypot(camera.position.x - c.x, camera.position.z - c.z) < c.r + camera.position.y * 0.5; }
   post.update(timer.getElapsed());
   post.composer.render(dt);
   hud.endFrame();

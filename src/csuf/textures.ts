@@ -253,3 +253,98 @@ export function tiled(tex: THREE.Texture, repeatX = 1, repeatY = 1): THREE.Textu
   t.needsUpdate = true;
   return t;
 }
+
+// ─── normal maps ────────────────────────────────────────────────────────────
+
+const normals = new Map<THREE.Texture, THREE.CanvasTexture>();
+
+/**
+ * Tangent-space normal map derived from a texture's luminance (Sobel, wrapped so it
+ * stays tileable). Dark joints/mortar become grooves; `strength` < 0 inverts.
+ */
+export function normalFor(tex: THREE.Texture, strength = 2): THREE.CanvasTexture {
+  const hit = normals.get(tex);
+  if (hit) return hit;
+  const src = tex.image as HTMLCanvasElement;
+  const s = src.width;
+  const sctx = src.getContext('2d', { willReadFrequently: true })!;
+  const d = sctx.getImageData(0, 0, s, s).data;
+  const h = new Float32Array(s * s);
+  for (let i = 0; i < s * s; i++) h[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255;
+  const at = (x: number, y: number) => h[((y + s) % s) * s + ((x + s) % s)];
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(s, s);
+  const k = strength * (s / 256);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const dx = (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1)) - (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+    const dy = (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1)) - (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
+    let nx = -dx * k, ny = dy * k, nz = 1;
+    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const i = (y * s + x) * 4;
+    img.data[i] = (nx * 0.5 + 0.5) * 255; img.data[i + 1] = (ny * 0.5 + 0.5) * 255; img.data[i + 2] = (nz * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = 8;
+  normals.set(tex, t);
+  return t;
+}
+
+// ─── foliage & glow sprites (alpha, not tiled) ──────────────────────────────
+
+function sprite(id: string, size: number, paint: Paint): THREE.CanvasTexture {
+  const t = make(id, size, paint);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = true;
+  return t;
+}
+
+/** A clump of leaves on transparent ground, near-white so instance colour tints it. */
+export const leafClusterTex = () => sprite('leaves', 256, (ctx, s, rng) => {
+  ctx.clearRect(0, 0, s, s);
+  for (let i = 0; i < 260; i++) {
+    const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.next()) * s * 0.42;
+    const x = s / 2 + Math.cos(a) * r, y = s / 2 + Math.sin(a) * r;
+    const l = rng.range(150, 245);
+    ctx.fillStyle = `rgb(${l * 0.92 | 0},${l | 0},${l * 0.85 | 0})`;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rng.range(0, Math.PI * 2));
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rng.range(7, 13), rng.range(3.5, 6), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+});
+
+/** Feather palm frond: rib down the middle with drooping leaflets. */
+export const frondTex = () => sprite('frond', 256, (ctx, s, rng) => {
+  ctx.clearRect(0, 0, s, s);
+  ctx.strokeStyle = 'rgb(200,205,170)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(s / 2, 0); ctx.lineTo(s / 2, s); ctx.stroke();
+  for (let y = 6; y < s - 4; y += 5) {
+    const len = (s * 0.48) * Math.sin((y / s) * Math.PI) * rng.range(0.85, 1.05);
+    for (const side of [-1, 1]) {
+      const l = rng.range(170, 235);
+      ctx.strokeStyle = `rgb(${l * 0.9 | 0},${l | 0},${l * 0.8 | 0})`;
+      ctx.lineWidth = rng.range(2, 3.2);
+      ctx.beginPath(); ctx.moveTo(s / 2, y); ctx.quadraticCurveTo(s / 2 + side * len * 0.6, y + 4, s / 2 + side * len, y + 14); ctx.stroke();
+    }
+  }
+});
+
+/** Soft radial falloff (light pools under lamps). */
+export const glowTex = () => sprite('glow', 128, (ctx, s) => {
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.clearRect(0, 0, s, s);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+});

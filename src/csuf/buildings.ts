@@ -3,7 +3,8 @@ import { SeededRandom } from '../core/random';
 import type { BuildingSpec, BuildingStyle, CampusData, Pt } from './campusData';
 import { STYLE_HINTS } from './campusData';
 import { GeoBuilder, InstanceBatch, UNIT_BOX, bounds, centroid, cleanRing, mergedMesh, orient, pointInPoly, signedArea } from './geom';
-import { brickTex, concreteTex, curtainWallTex, roofTex, stuccoTex } from './textures';
+import { brickTex, concreteTex, curtainWallTex, normalFor, roofTex, stuccoTex } from './textures';
+import { patch } from './shading';
 
 /** A resolved building ready for meshing, collision and the directory. */
 export interface Building {
@@ -21,6 +22,8 @@ export interface Building {
   tint: THREE.Color;
   simple: boolean;
   canopy: boolean;
+  /** Midpoint of the entrance wall, its outward normal, and the wall's yaw. */
+  door?: { x: number; z: number; nx: number; nz: number; yaw: number };
   solar: boolean;
   /** A point on the pavement in front of the main entrance, and the yaw to face the door. */
   entrance: { x: number; z: number; yaw: number };
@@ -101,17 +104,18 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
 
   // ── shared materials (vertex-tinted so one material covers every building of a style)
   const tex = (t: THREE.Texture) => { t.anisotropy = anisotropy; return t; };
-  const mConcrete = new THREE.MeshStandardMaterial({ map: tex(concreteTex('#e6e2da')), roughness: 0.9, vertexColors: true });
-  const mStucco = new THREE.MeshStandardMaterial({ map: tex(stuccoTex('#f2efe9')), roughness: 0.85, vertexColors: true });
-  const mBrick = new THREE.MeshStandardMaterial({ map: tex(brickTex('#a8634b')), roughness: 0.9, vertexColors: true });
-  const mCurtain = new THREE.MeshStandardMaterial({ map: tex(curtainWallTex()), roughness: 0.18, metalness: 0.55, envMapIntensity: 1.2 });
-  const mRoof = new THREE.MeshStandardMaterial({ map: tex(roofTex()), roughness: 0.95 });
-  const mDeck = new THREE.MeshStandardMaterial({ map: tex(concreteTex('#b7b2a9')), roughness: 0.92 });
-  const mGlass = new THREE.MeshStandardMaterial({ color: 0x3a4d5c, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.5 });
-  const mTrim = new THREE.MeshStandardMaterial({ map: tex(concreteTex('#ece9e2')), roughness: 0.8, vertexColors: false });
-  const mFrame = new THREE.MeshStandardMaterial({ color: 0x5d6266, roughness: 0.45, metalness: 0.6 });
+  const pbr = (t: THREE.Texture, n: number) => ({ map: tex(t), normalMap: tex(normalFor(t, n)), normalScale: new THREE.Vector2(1, 1) });
+  const mConcrete = patch(new THREE.MeshStandardMaterial({ ...pbr(concreteTex('#e6e2da'), 2.2), roughness: 0.9, vertexColors: true }), { grime: 1 });
+  const mStucco = patch(new THREE.MeshStandardMaterial({ ...pbr(stuccoTex('#f2efe9'), 3), roughness: 0.85, vertexColors: true }), { grime: 0.8 });
+  const mBrick = patch(new THREE.MeshStandardMaterial({ ...pbr(brickTex('#a8634b'), -3), roughness: 0.9, vertexColors: true }), { grime: 0.7 });
+  const mCurtain = patch(new THREE.MeshStandardMaterial({ map: tex(curtainWallTex()), roughness: 0.14, metalness: 0.6, envMapIntensity: 1.3 }), { windows: true });
+  const mRoof = patch(new THREE.MeshStandardMaterial({ ...pbr(roofTex(), 2.5), roughness: 0.95 }), { macro: { scale: 0.08, amount: 0.12 } });
+  const mDeck = patch(new THREE.MeshStandardMaterial({ ...pbr(concreteTex('#b7b2a9'), 2), roughness: 0.92 }), { macro: { scale: 0.1, amount: 0.15 } });
+  const mGlass = patch(new THREE.MeshStandardMaterial({ color: 0x3a4d5c, roughness: 0.05, metalness: 0.9, envMapIntensity: 1.6 }), { windows: true });
+  const mTrim = new THREE.MeshStandardMaterial({ ...pbr(concreteTex('#ece9e2'), 1.6), roughness: 0.8, vertexColors: false });
+  const mFrame = new THREE.MeshStandardMaterial({ color: 0x5d6266, roughness: 0.4, metalness: 0.7 });
   const mDark = new THREE.MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.9 });
-  const mMech = new THREE.MeshStandardMaterial({ color: 0xb9bcbc, roughness: 0.55, metalness: 0.5 });
+  const mMech = new THREE.MeshStandardMaterial({ color: 0xb9bcbc, roughness: 0.5, metalness: 0.6 });
   const mTile = new THREE.MeshStandardMaterial({ color: 0x8e5a48, roughness: 0.8 });
   const mRail = new THREE.MeshStandardMaterial({ color: 0x8c9196, roughness: 0.4, metalness: 0.8 });
 
@@ -123,8 +127,8 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
 
   const glass = new InstanceBatch(UNIT_BOX, mGlass, { name: 'glass', receiveShadow: true });
   const trim = new InstanceBatch(UNIT_BOX, mTrim, { castShadow: true, name: 'trim' });
-  const trimT = new InstanceBatch(UNIT_BOX, new THREE.MeshStandardMaterial({ map: mTrim.map, roughness: 0.8 }), { castShadow: true, name: 'trim-tinted' });
-  const frame = new InstanceBatch(UNIT_BOX, mFrame, { name: 'frames' });
+  const trimT = new InstanceBatch(UNIT_BOX, patch(new THREE.MeshStandardMaterial({ map: mTrim.map, normalMap: mTrim.normalMap, roughness: 0.8 }), { grime: 0.6 }), { castShadow: true, name: 'trim-tinted' });
+  const frame = new InstanceBatch(UNIT_BOX, mFrame, { name: 'frames', maxDist: 900 });
   const mech = new InstanceBatch(UNIT_BOX, mMech, { castShadow: true, name: 'rooftop-units' });
   const rail = new InstanceBatch(UNIT_BOX, mRail, { name: 'rails' });
   const darkB = new InstanceBatch(UNIT_BOX, mDark, { name: 'openings' });
@@ -422,6 +426,30 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
     }
   }
 
+  // ── main entrances: glazed double doors, canopy on two columns, three steps
+  for (const b of buildings) {
+    const d = b.door;
+    if (!d || b.simple || b.canopy || b.base > 0.1 || /garage|bleachers|house/.test(b.style) || /^(Campus building|Off-campus)$/.test(b.name)) continue;
+    trimColor.copy(b.tint).lerp(new THREE.Color(1, 1, 1), 0.35);
+    const at = (along: number, out: number): [number, number] => [d.x + Math.cos(-d.yaw) * along + d.nx * out, d.z + Math.sin(-d.yaw) * along + d.nz * out];
+    // doors: two leaves + transom, recessed into a dark reveal
+    let [x, z] = at(0, 0.02); darkB.add(x, 1.6, z, d.yaw, 5.2, 3.2, 0.08);
+    for (const s of [-1.2, 1.2]) { [x, z] = at(s, 0.08); glass.add(x, 1.25, z, d.yaw, 2.2, 2.45, 0.05); }
+    [x, z] = at(0, 0.08); glass.add(x, 2.85, z, d.yaw, 4.6, 0.6, 0.05);
+    for (const s of [-2.35, -0.05, 0.05, 2.35]) { [x, z] = at(s, 0.12); frame.add(x, 1.6, z, d.yaw, 0.1, 3.2, 0.14); }
+    [x, z] = at(0, 0.12); frame.add(x, 2.53, z, d.yaw, 4.8, 0.1, 0.14);
+    for (const s of [-0.35, 0.35]) { [x, z] = at(s, 0.2); rail.add(x, 1.1, z, d.yaw, 0.04, 0.9, 0.04); }
+    // canopy slab with fascia, carried on two round columns
+    [x, z] = at(0, 2.2); trimT.add(x, 3.55, z, d.yaw, 8, 0.35, 4.4, trimColor);
+    [x, z] = at(0, 4.35); frame.add(x, 3.45, z, d.yaw, 8.1, 0.55, 0.12);
+    for (const s of [-3.4, 3.4]) { [x, z] = at(s, 3.9); postBatch.add(x, 1.7, z, 0, 2.2, 3.4, 2.2); }
+    // landing + steps
+    for (let k = 0; k < 3; k++) {
+      const depth = 2.0 + 0.45 * k, h = 0.16 * (3 - k); // top landing first; each lower tread reaches further out
+      [x, z] = at(0, depth / 2); trimT.add(x, h / 2, z, d.yaw, 9 + k * 0.4, h, depth, new THREE.Color(0xd9d4ca));
+    }
+  }
+
   // ── assemble
   const add = (o: THREE.Object3D | null) => { if (o) group.add(o); };
   add(mergedMesh(bodyGeo.concrete, mConcrete));
@@ -456,6 +484,7 @@ function placeEntrances(all: Building[]): void {
       const far = !blocked(mx + e.nx * 24, mz + e.nz * 24) && !blocked(mx + e.nx * 18, mz + e.nz * 18);
       const d = far ? 21 : 9;
       b.entrance = { x: mx + e.nx * d, z: mz + e.nz * d, yaw: Math.atan2(e.nx, e.nz) };
+      b.door = { x: mx, z: mz, nx: e.nx, nz: e.nz, yaw: e.yaw };
       break;
     }
   }

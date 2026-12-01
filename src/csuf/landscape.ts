@@ -5,8 +5,9 @@ import type { AreaSpec, CampusData, LineSpec, Pt } from './campusData';
 import type { Building } from './buildings';
 import { GeoBuilder, InstanceBatch, UNIT_BOX, bounds, distToPolyline, orient, pointInPoly, signedArea } from './geom';
 import {
-  asphaltTex, clayTex, grassTex, mulchTex, paverTex, trackTex, turfTex, walkwayTex, waterTex,
+  asphaltTex, clayTex, frondTex, glowTex, grassTex, leafClusterTex, mulchTex, normalFor, paverTex, trackTex, turfTex, walkwayTex, waterTex,
 } from './textures';
+import { SHARED, patch } from './shading';
 
 export interface LandscapeResult {
   group: THREE.Group;
@@ -32,17 +33,19 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
   const tex = (t: THREE.Texture) => { t.anisotropy = anisotropy; return t; };
 
   // ── materials
-  const mGrass = decalMat({ map: tex(grassTex()), roughness: 1 }, LAYER.grass);
-  const mDry = new THREE.MeshStandardMaterial({ map: tex(grassTex()), color: 0xc9c0a0, roughness: 1 });
-  const mAsphalt = decalMat({ map: tex(asphaltTex()), roughness: 0.92 }, LAYER.road);
-  const mLot = decalMat({ map: tex(asphaltTex()), color: 0xdedede, roughness: 0.92 }, LAYER.parking);
-  const mWalk = decalMat({ map: tex(walkwayTex()), roughness: 0.88 }, LAYER.walk);
-  const mPaver = decalMat({ map: tex(paverTex()), roughness: 0.85 }, LAYER.plaza);
-  const mTurf = decalMat({ map: tex(turfTex()), roughness: 0.95 }, LAYER.plaza);
-  const mTrack = decalMat({ map: tex(trackTex()), roughness: 0.9 }, LAYER.parking);
-  const mClay = decalMat({ map: tex(clayTex()), roughness: 1 }, LAYER.road);
-  const mMulch = decalMat({ map: tex(mulchTex()), roughness: 1 }, LAYER.plaza);
-  const mWater = decalMat({ map: tex(waterTex()), roughness: 0.04, metalness: 0.2, envMapIntensity: 1.4 }, LAYER.plaza);
+  const pbr = (t: THREE.Texture, n: number) => ({ map: tex(t), normalMap: tex(normalFor(t, n)) });
+  const mGrass = patch(decalMat({ ...pbr(grassTex(), 2.5), roughness: 1 }, LAYER.grass), { macro: { scale: 0.045, amount: 0.22, dry: 0.55, dryColor: 0xa89a62 } });
+  const mDry = patch(new THREE.MeshStandardMaterial({ ...pbr(grassTex(), 2), color: 0xc9c0a0, roughness: 1 }), { macro: { scale: 0.02, amount: 0.25, dry: 0.7 } });
+  const mAsphalt = patch(decalMat({ ...pbr(asphaltTex(), 1.6), roughness: 0.9 }, LAYER.road), { macro: { scale: 0.06, amount: 0.18 } });
+  const mLot = patch(decalMat({ ...pbr(asphaltTex(), 1.6), color: 0xdedede, roughness: 0.9 }, LAYER.parking), { macro: { scale: 0.05, amount: 0.2 } });
+  const mWalk = patch(decalMat({ ...pbr(walkwayTex(), 2.5), roughness: 0.86 }, LAYER.walk), { macro: { scale: 0.08, amount: 0.14 } });
+  const mPaver = patch(decalMat({ ...pbr(paverTex(), 3), roughness: 0.82 }, LAYER.plaza), { macro: { scale: 0.07, amount: 0.12 } });
+  const mTurf = patch(decalMat({ ...pbr(turfTex(), 1.2), roughness: 0.95 }, LAYER.plaza), { macro: { scale: 0.05, amount: 0.08 } });
+  const mTrack = decalMat({ ...pbr(trackTex(), 2), roughness: 0.9 }, LAYER.parking);
+  const mClay = patch(decalMat({ ...pbr(clayTex(), 2), roughness: 1 }, LAYER.road), { macro: { scale: 0.15, amount: 0.12 } });
+  const mMulch = patch(decalMat({ ...pbr(mulchTex(), 3), roughness: 1 }, LAYER.plaza), { macro: { scale: 0.2, amount: 0.15 } });
+  const waterN = normalFor(waterTex(), 6);
+  const mWater = decalMat({ map: tex(waterTex()), normalMap: waterN, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.03, metalness: 0.25, envMapIntensity: 1.6 }, LAYER.plaza);
   const mCourt = decalMat({ color: 0x3f6f8f, roughness: 0.8 }, LAYER.plaza);
   const mWhite = decalMat({ color: 0xf2f2ee, roughness: 0.7 }, LAYER.mark);
   const mYellow = decalMat({ color: 0xe8c040, roughness: 0.7 }, LAYER.mark);
@@ -62,9 +65,9 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
   };
   for (const c of data.campus) capArea(mGrass, c, [], 0, 8);
 
-  const whites = new InstanceBatch(UNIT_BOX, mWhite, { name: 'markings' });
-  const yellows = new InstanceBatch(UNIT_BOX, mYellow, { name: 'markings-y' });
-  const curbs = new InstanceBatch(UNIT_BOX, mCurb, { name: 'curbs' });
+  const whites = new InstanceBatch(UNIT_BOX, mWhite, { name: 'markings', maxDist: 700 });
+  const yellows = new InstanceBatch(UNIT_BOX, mYellow, { name: 'markings-y', maxDist: 700 });
+  const curbs = new InstanceBatch(UNIT_BOX, mCurb, { name: 'curbs', maxDist: 600 });
   const stripe = (b: InstanceBatch, a: Pt, c: Pt, w: number, y = 0.012) => b.addAlong(a, c, y - 0.004, y, w, 0);
   const fences = new InstanceBatch(UNIT_BOX, new THREE.MeshStandardMaterial({ color: 0x2d3a30, roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.55, depthWrite: false }), { name: 'fences' });
   const backstop: [number, number, number][] = [];
@@ -452,7 +455,53 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
   const traffic = buildTraffic(roads.filter((r) => r.kind === 'motorway' || r.kind === 'primary' || r.kind === 'secondary'), rng.fork('traffic'), carColors);
   group.add(traffic.group);
 
-  return { group, blockers, update: traffic.update };
+  // ── shrub beds hugging building walls (not at doors, paths or parking)
+  const shrubs = new InstanceBatch(cardCrown('shrub', 12, 'shrub'), leafMaterial(0.015), { castShadow: true, name: 'shrubs', maxDist: 450 });
+  const shrubCols = ['#3f5f2c', '#4b6b33', '#56743a', '#6a5a8a', '#7b8f3e', '#3a5530'].map((c) => new THREE.Color(c));
+  const walks = roads.filter((r) => r.kind === 'walk' || r.kind === 'path' || r.kind === 'service');
+  const onPaving = (x: number, z: number) => {
+    for (const r of paved) if (distToPolyline(x, z, r.line.pts) < r.width / 2 + 0.7) return true;
+    for (const a of data.areas) if ((a.kind === 'parking' || a.kind === 'plaza' || a.kind.startsWith('pitch')) && pointInPoly(x, z, a.outer)) return true;
+    return false;
+  };
+  for (const b of buildings) {
+    if (b.canopy || b.simple || b.style === 'garage' || b.style === 'bleachers' || b.base > 0.1) continue;
+    const sr = rng.fork(`shrub:${b.id}`);
+    for (let i = 0; i < b.ring.length; i++) {
+      const a = b.ring[i], c = b.ring[(i + 1) % b.ring.length];
+      const L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      if (L < 4) continue;
+      const dx = (c[0] - a[0]) / L, dz = (c[1] - a[1]) / L, nx = dz, nz = -dx;
+      const col = sr.pick(shrubCols);
+      for (let t = 1.5; t < L - 1.2; t += sr.range(1.6, 2.4)) {
+        const out = sr.range(0.9, 1.4);
+        const x = a[0] + dx * t + nx * out, z = a[1] + dz * t + nz * out;
+        if (b.door && Math.hypot(x - b.door.x, z - b.door.z) < 6) continue;
+        if (onPaving(x, z) || solid.some((s2) => pointInPoly(x, z, s2))) continue;
+        const sc = sr.range(0.9, 1.6);
+        shrubs.add(x, sc * 0.4, z, sr.range(0, 6.28), sc * 1.3, sc, sc * 1.3, col.clone().offsetHSL(0, 0, sr.range(-0.04, 0.04)));
+      }
+    }
+  }
+  emit(shrubs);
+
+  // ── lamp light pools (visible at dusk / night)
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffc98a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+  const pools = new InstanceBatch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, { receiveShadow: false, name: 'lamp-pools' });
+  for (const [x, z, h] of lampSpots) pools.add(x, 0.06, z, 0, h * 1.6, 1, h * 1.6);
+  emit(pools);
+  SHARED_POOL.material = poolMat;
+
+  // ── students walking the paths
+  const people = buildPeople(walks.filter((r) => r.kind !== 'service'), rng.fork('people'));
+  group.add(people.group);
+
+  const update = (dt: number) => {
+    traffic.update(dt);
+    people.update(dt);
+    waterN.offset.set(SHARED.uTime.value * 0.012, SHARED.uTime.value * 0.007);
+  };
+  return { group, blockers, update };
 }
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -511,14 +560,23 @@ function walkAlong(pts: Pt[], step: number, fn: (x: number, z: number, dx: numbe
 // ── cars
 
 function carBatches() {
-  const body = new THREE.BoxGeometry(1.8, 0.75, 4.5); body.translate(0, 0.65, 0);
-  const cabin = new THREE.BoxGeometry(1.6, 0.6, 2.4); cabin.translate(0, 1.32, -0.2);
-  const axle = new THREE.BoxGeometry(1.84, 0.62, 0.62);
-  const wheels = mergeGeometries([axle.clone().translate(0, 0.31, 1.4), axle.clone().translate(0, 0.31, -1.4)])!;
+  // Side profile (length along +z = forward, height y), extruded across the car's width.
+  const prof = (pts: [number, number][], width: number) => {
+    const shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, curveSegments: 1 });
+    g.rotateY(-Math.PI / 2); // shape x → +z (forward), extrusion → -x
+    g.translate(width / 2, 0, 0);
+    return g;
+  };
+  const body = prof([[-2.25, 0.32], [2.25, 0.32], [2.3, 0.62], [2.15, 0.86], [0.95, 0.98], [-1.85, 0.98], [-2.25, 0.88]], 1.8);
+  const glass = prof([[0.95, 0.97], [0.25, 1.42], [-1.15, 1.44], [-1.8, 0.97]], 1.62);
+  // one cylinder per axle (its caps are the two wheel faces; the hidden middle costs nothing extra)
+  const axle = new THREE.CylinderGeometry(0.34, 0.34, 1.84, 8); axle.rotateZ(Math.PI / 2);
+  const wheels = mergeGeometries([axle.clone().translate(0, 0.34, 1.42), axle.clone().translate(0, 0.34, -1.38)])!;
   return {
-    body: new InstanceBatch(body, new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.6 }), { castShadow: true, name: 'cars' }),
-    cabin: new InstanceBatch(cabin, new THREE.MeshStandardMaterial({ color: 0x1d252c, roughness: 0.08, metalness: 0.8 }), { name: 'car-glass' }),
-    wheels: new InstanceBatch(wheels, new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 }), { name: 'car-wheels' }),
+    body: new InstanceBatch(body, new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.55, envMapIntensity: 1.3 }), { castShadow: true, name: 'cars', maxDist: 900 }),
+    cabin: new InstanceBatch(glass, new THREE.MeshStandardMaterial({ color: 0x182028, roughness: 0.05, metalness: 0.9, envMapIntensity: 1.6 }), { name: 'car-glass', maxDist: 700 }),
+    wheels: new InstanceBatch(wheels, new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.85 }), { name: 'car-wheels', maxDist: 450 }),
   };
 }
 
@@ -598,50 +656,78 @@ function pickSpecies(rng: SeededRandom, _x: number, _z: number): Species {
   return r < 0.28 ? 'sycamore' : r < 0.5 ? 'oak' : r < 0.64 ? 'jacaranda' : r < 0.78 ? 'pine' : r < 0.9 ? 'eucalyptus' : 'palm';
 }
 
-function blob(detail: number, seed: string): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, detail);
+/**
+ * Leaf-card crown: alpha-tested clumps scattered over an ellipsoid. Normals point
+ * away from the crown centre (soft, volumetric foliage lighting) and vertex colour
+ * darkens the underside and interior.
+ */
+function cardCrown(seed: string, n: number, shape: 'round' | 'cone' | 'shrub'): THREE.BufferGeometry {
   const r = new SeededRandom(seed);
-  const pos = g.getAttribute('position');
+  const cards: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < n; i++) {
+    let x: number, y: number, z: number, size: number;
+    if (shape === 'cone') {
+      const t = r.next();                       // 0 base … 1 tip
+      const rad = (1 - t) * 0.85 * r.range(0.55, 1);
+      const a = r.range(0, Math.PI * 2);
+      x = Math.cos(a) * rad; z = Math.sin(a) * rad; y = t * 3.5; size = 0.62 * (1 - t * 0.5);
+    } else {
+      const u = r.range(-1, 1), a = r.range(0, Math.PI * 2), k = Math.cbrt(r.range(0.35, 1));
+      x = Math.sqrt(1 - u * u) * Math.cos(a) * k * 0.62; z = Math.sqrt(1 - u * u) * Math.sin(a) * k * 0.62;
+      y = u * k * (shape === 'shrub' ? 0.42 : 0.58); size = shape === 'shrub' ? 0.85 : 0.95;
+    }
+    const g = new THREE.PlaneGeometry(size, size);
+    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(r.range(-1.2, 1.2), r.range(0, Math.PI * 2), r.range(-0.6, 0.6)));
+    g.applyMatrix4(m).translate(x, y, z);
+    cards.push(g);
+  }
+  const g = mergeGeometries(cards)!;
+  const pos = g.getAttribute('position'), nor = g.getAttribute('normal');
+  const col = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
-  const offsets = new Map<string, number>();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
-    if (!offsets.has(key)) offsets.set(key, r.range(0.82, 1.12));
-    v.multiplyScalar(offsets.get(key)!);
-    pos.setXYZ(i, v.x, v.y, v.z);
+    const c = shape === 'cone' ? new THREE.Vector3(0, v.y, 0) : new THREE.Vector3(0, -0.15, 0);
+    const n = v.clone().sub(c).normalize().add(new THREE.Vector3(0, 0.25, 0)).normalize();
+    nor.setXYZ(i, n.x, n.y, n.z);
+    const lift = shape === 'cone' ? 0.55 + 0.45 * Math.min(1, Math.hypot(v.x, v.z) / 0.6) : 0.5 + 0.35 * (v.y + 0.6) + 0.25 * Math.min(1, Math.hypot(v.x, v.z) / 0.6);
+    const k = Math.min(1.05, lift);
+    col[i * 3] = k; col[i * 3 + 1] = k; col[i * 3 + 2] = k;
   }
-  g.computeVertexNormals();
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
+}
+
+function leafMaterial(wind: number): THREE.MeshStandardMaterial {
+  return patch(new THREE.MeshStandardMaterial({ map: leafClusterTex(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.82 }), { wind, foliage: true });
 }
 
 function treeBatches() {
   const bark = new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 0.95 });
-  const leaf = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
-  const trunk = new THREE.CylinderGeometry(0.16, 0.3, 1, 7); trunk.translate(0, 0.5, 0);
-  // broadleaf crown: three clustered lumps
-  const crown = mergeGeometries([
-    blob(1, 'c1'),
-    blob(0, 'c2').scale(0.75, 0.7, 0.75).translate(0.55, -0.15, 0.2),
-    blob(0, 'c3').scale(0.7, 0.65, 0.7).translate(-0.45, -0.1, -0.35),
-  ])!;
-  const cone = new THREE.ConeGeometry(1, 1, 9, 3); cone.translate(0, 0.5, 0);
-  // palm fronds: 10 drooping blades
+  const trunk = new THREE.CylinderGeometry(0.14, 0.3, 1, 7, 1, true); trunk.translate(0, 0.5, 0);
+  // a few limbs fanning into the crown
+  const limb = new THREE.CylinderGeometry(0.05, 0.11, 1, 5, 1, true); limb.translate(0, 0.5, 0);
+  const limbs = mergeGeometries([0, 2.1, 4.2].map((a, i) => limb.clone().rotateZ(0.55 + i * 0.08).rotateY(a).scale(1, 0.5, 1).translate(0, 0.92, 0)))!;
+  const trunkG = mergeGeometries([trunk, limbs])!;
+  const crown = cardCrown('crown', 26, 'round');
+  const cone = cardCrown('cone', 30, 'cone');
+  // palm: 12 feather fronds on drooping, slightly twisted planes
   const fronds: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 10; i++) {
-    const f = new THREE.PlaneGeometry(0.55, 2.6, 1, 3).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 12; i++) {
+    const f = new THREE.PlaneGeometry(1.3, 3.4, 1, 4).rotateX(-Math.PI / 2);
     const p = f.getAttribute('position');
-    for (let k = 0; k < p.count; k++) { const z = p.getZ(k) + 1.3; p.setY(k, p.getY(k) - 0.12 * z * z); p.setZ(k, z); }
+    for (let k = 0; k < p.count; k++) { const z = p.getZ(k) + 1.7; p.setY(k, p.getY(k) + 0.35 * z - 0.16 * z * z); p.setZ(k, z); }
     f.computeVertexNormals();
-    f.rotateY((i / 10) * Math.PI * 2);
+    f.rotateX(i % 2 ? 0.12 : -0.08).rotateY((i / 12) * Math.PI * 2 + (i % 3) * 0.1);
     fronds.push(f);
   }
   const palmCrown = mergeGeometries(fronds)!;
+  const palmMat = patch(new THREE.MeshStandardMaterial({ map: frondTex(), alphaTest: 0.4, side: THREE.DoubleSide, color: 0x6f8a3c, roughness: 0.75 }), { wind: 0.05 });
   return {
-    trunk: new InstanceBatch(trunk, bark, { castShadow: true, name: 'tree-trunks' }),
-    crown: new InstanceBatch(crown, leaf, { castShadow: true, name: 'tree-crowns' }),
-    cone: new InstanceBatch(cone, leaf, { castShadow: true, name: 'conifers' }),
-    palm: new InstanceBatch(palmCrown, new THREE.MeshStandardMaterial({ color: 0x5c7a34, roughness: 0.8, side: THREE.DoubleSide }), { castShadow: true, name: 'palm-crowns' }),
+    trunk: new InstanceBatch(trunkG, bark, { castShadow: true, name: 'tree-trunks' }),
+    crown: new InstanceBatch(crown, leafMaterial(0.035), { castShadow: true, name: 'tree-crowns' }),
+    cone: new InstanceBatch(cone, leafMaterial(0.02), { castShadow: true, name: 'conifers' }),
+    palm: new InstanceBatch(palmCrown, palmMat, { castShadow: true, name: 'palm-crowns' }),
   };
 }
 
@@ -668,7 +754,7 @@ function placeTree(t: ReturnType<typeof treeBatches>, x: number, z: number, rng:
     case 'pine': {
       const h = rng.range(10, 17);
       t.trunk.add(x, 0, z, yaw, 1.4, h * 0.35, 1.4);
-      t.cone.add(x, h * 0.18, z, yaw, h * 0.24, h * 0.85, h * 0.24, col);
+      t.cone.add(x, h * 0.18, z, yaw, h * 0.24, (h * 0.85) / 3.5, h * 0.24, col);
       break;
     }
     case 'eucalyptus': {
@@ -703,7 +789,12 @@ function lampBatches() {
   };
 }
 
+const lampSpots: [number, number, number][] = [];
+/** Lamp-pool material, exposed so the time-of-day preset can fade it. */
+export const SHARED_POOL: { material: THREE.MeshBasicMaterial | null } = { material: null };
+
 function placeLamp(l: ReturnType<typeof lampBatches>, x: number, z: number, yaw: number, h: number): void {
+  lampSpots.push([x + Math.sin(yaw) * 0.35, z + Math.cos(yaw) * 0.35, h]);
   l.pole.add(x, 0, z, yaw, h > 6 ? 1.6 : 1, h, h > 6 ? 1.6 : 1);
   l.head.add(x + Math.sin(yaw) * 0.35, h, z + Math.cos(yaw) * 0.35, yaw);
 }
@@ -715,7 +806,72 @@ function furnitureBatches() {
   const bench = mergeGeometries([seat, back, legs.clone().translate(-0.75, 0.22, 0), legs.clone().translate(0.75, 0.22, 0)])!;
   const bin = new THREE.CylinderGeometry(0.3, 0.28, 0.9, 12);
   return {
-    bench: new InstanceBatch(bench, new THREE.MeshStandardMaterial({ color: 0x4b3a2b, roughness: 0.8 }), { castShadow: true, name: 'benches' }),
-    bin: new InstanceBatch(bin, new THREE.MeshStandardMaterial({ color: 0x24406e, roughness: 0.5, metalness: 0.3 }), { name: 'bins' }),
+    bench: new InstanceBatch(bench, new THREE.MeshStandardMaterial({ color: 0x4b3a2b, roughness: 0.8 }), { castShadow: true, name: 'benches', maxDist: 300 }),
+    bin: new InstanceBatch(bin, new THREE.MeshStandardMaterial({ color: 0x24406e, roughness: 0.5, metalness: 0.3 }), { name: 'bins', maxDist: 300 }),
   };
+}
+
+// ── people
+
+/**
+ * Students walking the footpaths: legs, torso and head as three instanced meshes,
+ * each walker pacing back and forth along its path with a stride bob and leg swing
+ * (legs scissor via a per-frame scale flip).
+ */
+function buildPeople(paths: Road[], rng: SeededRandom) {
+  const group = new THREE.Group();
+  group.name = 'people';
+  const legsG = mergeGeometries([new THREE.BoxGeometry(0.15, 0.86, 0.17).translate(-0.1, 0.43, 0), new THREE.BoxGeometry(0.15, 0.86, 0.17).translate(0.1, 0.43, 0)])!;
+  const torsoG = mergeGeometries([
+    new THREE.CylinderGeometry(0.2, 0.17, 0.62, 6).translate(0, 1.18, 0),
+    new THREE.BoxGeometry(0.1, 0.56, 0.11).translate(-0.27, 1.16, 0),
+    new THREE.BoxGeometry(0.1, 0.56, 0.11).translate(0.27, 1.16, 0),
+  ])!;
+  const headG = mergeGeometries([new THREE.SphereGeometry(0.115, 7, 5).translate(0, 1.62, 0), new THREE.BoxGeometry(0.3, 0.38, 0.14).translate(0, 1.22, -0.2)])!;
+  interface Walker { pts: Pt[]; L: number; s: number; dir: number; speed: number; off: number; phase: number }
+  const walkers: Walker[] = [];
+  for (const r of paths) {
+    let L = 0; for (let i = 0; i < r.line.pts.length - 1; i++) L += Math.hypot(r.line.pts[i + 1][0] - r.line.pts[i][0], r.line.pts[i + 1][1] - r.line.pts[i][1]);
+    if (L < 30) continue;
+    const n = Math.min(12, Math.floor(L / 45 + rng.next()));
+    for (let i = 0; i < n && walkers.length < 900; i++) walkers.push({ pts: r.line.pts, L, s: rng.range(0, L), dir: rng.chance(0.5) ? 1 : -1, speed: rng.range(1.1, 1.6), off: rng.range(-0.35, 0.35) * r.width, phase: rng.range(0, 6.28) });
+  }
+  const mk = (g: THREE.BufferGeometry, m: THREE.Material) => { const im = new THREE.InstancedMesh(g, m, walkers.length); im.castShadow = true; im.frustumCulled = false; group.add(im); return im; };
+  const legs = mk(legsG, new THREE.MeshStandardMaterial({ roughness: 0.9 }));
+  const torso = mk(torsoG, new THREE.MeshStandardMaterial({ roughness: 0.85 }));
+  const head = mk(headG, new THREE.MeshStandardMaterial({ roughness: 0.7 }));
+  const shirts = ['#f2f2f2', '#1f2a44', '#ff7f2a', '#2b5d8a', '#8a2b2b', '#e8d8b0', '#3f6b3a', '#222222', '#6b4a8a', '#c9c9c9'];
+  const pants = ['#2a3550', '#1b1b1b', '#5a5a5a', '#3b4f6b', '#c8b48a', '#2e2e3a'];
+  const skins = ['#f1c9a5', '#e0ac80', '#c68e5f', '#8d5a3b', '#5c3a24', '#f5d6bc'];
+  walkers.forEach((_, i) => {
+    torso.setColorAt(i, new THREE.Color(rng.pick(shirts)));
+    legs.setColorAt(i, new THREE.Color(rng.pick(pants)));
+    head.setColorAt(i, new THREE.Color(rng.pick(skins))); // backpack shares the head mesh's tint: reads as a dark-ish pack in shadow
+  });
+  for (const im of [legs, torso, head]) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  let t = 0;
+  const update = (dt: number) => {
+    t += dt;
+    walkers.forEach((w, i) => {
+      w.s += w.speed * dt * w.dir;
+      if (w.s > w.L) { w.s = w.L; w.dir = -1; } else if (w.s < 0) { w.s = 0; w.dir = 1; }
+      let d = w.s, k = 0;
+      for (; k < w.pts.length - 2; k++) { const sl = Math.hypot(w.pts[k + 1][0] - w.pts[k][0], w.pts[k + 1][1] - w.pts[k][1]); if (d <= sl) break; d -= sl; }
+      const a = w.pts[k], b = w.pts[k + 1];
+      const sl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const dx = (b[0] - a[0]) / sl, dz = (b[1] - a[1]) / sl;
+      const off = w.off * w.dir; // keep to the right
+      const x = a[0] + dx * d - dz * off, z = a[1] + dz * d + dx * off;
+      const stride = Math.sin(t * w.speed * 5.2 + w.phase);
+      q.setFromAxisAngle(up, Math.atan2(dx * w.dir, dz * w.dir));
+      m.compose(p.set(x, Math.abs(stride) * 0.035, z), q, sc.set(1, 1, 1));
+      torso.setMatrixAt(i, m); head.setMatrixAt(i, m);
+      m.compose(p, q, sc.set(1, 1 - Math.abs(stride) * 0.06, 1 + stride * 0.9)); // leg scissor reads as a stride
+      legs.setMatrixAt(i, m);
+    });
+    for (const im of [legs, torso, head]) im.instanceMatrix.needsUpdate = true;
+  };
+  update(0);
+  return { group, update };
 }

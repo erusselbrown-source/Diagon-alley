@@ -201,7 +201,7 @@ export class InstanceBatch {
   /** Colour used when `add` gets none (lets a whole building's trims share its tint). */
   defaultColor: THREE.Color | null = null;
 
-  constructor(readonly geometry: THREE.BufferGeometry, readonly material: THREE.Material, readonly opts: { castShadow?: boolean; receiveShadow?: boolean; name?: string } = {}) {}
+  constructor(readonly geometry: THREE.BufferGeometry, readonly material: THREE.Material, readonly opts: { castShadow?: boolean; receiveShadow?: boolean; name?: string; maxDist?: number } = {}) {}
 
   /** Place with position, yaw (rad around Y) and non-uniform scale. */
   add(x: number, y: number, z: number, yaw: number, sx = 1, sy = 1, sz = 1, color?: THREE.Color, pitch = 0): void {
@@ -225,21 +225,47 @@ export class InstanceBatch {
 
   get count(): number { return this.mats.length / 16; }
 
-  build(): THREE.InstancedMesh | null {
+  /**
+   * One InstancedMesh per 300 m cell (large batches only), so frustum culling can skip
+   * what is off-screen; cells carry `userData.maxDist` for distance culling of small details.
+   */
+  build(): THREE.Object3D | null {
     const n = this.count;
     if (!n) return null;
-    const mesh = new THREE.InstancedMesh(this.geometry, this.material, n);
-    mesh.instanceMatrix.array.set(this.mats);
-    mesh.instanceMatrix.needsUpdate = true;
-    if (this.tinted) {
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cols), 3);
+    const CELL = 300;
+    const buckets = new Map<string, number[]>();
+    for (let i = 0; i < n; i++) {
+      const key = n > 1500 || this.opts.maxDist ? `${Math.floor(this.mats[i * 16 + 12] / CELL)},${Math.floor(this.mats[i * 16 + 14] / CELL)}` : '0';
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key)!.push(i);
     }
-    mesh.castShadow = !!this.opts.castShadow;
-    mesh.receiveShadow = this.opts.receiveShadow ?? true;
-    mesh.name = this.opts.name ?? '';
-    mesh.computeBoundingSphere();
-    mesh.computeBoundingBox();
-    return mesh;
+    const meshes = [...buckets.values()].map((ids) => {
+      const mesh = new THREE.InstancedMesh(this.geometry, this.material, ids.length);
+      ids.forEach((id, k) => {
+        mesh.instanceMatrix.array.set(this.mats.slice(id * 16, id * 16 + 16), k * 16);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (this.tinted) {
+        const c = new Float32Array(ids.length * 3);
+        ids.forEach((id, k) => c.set(this.cols.slice(id * 3, id * 3 + 3), k * 3));
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(c, 3);
+      }
+      mesh.castShadow = !!this.opts.castShadow;
+      mesh.receiveShadow = this.opts.receiveShadow ?? true;
+      mesh.name = this.opts.name ?? '';
+      mesh.computeBoundingSphere();
+      mesh.computeBoundingBox();
+      if (this.opts.maxDist) {
+        const c = mesh.boundingSphere!.center;
+        mesh.userData.cull = { x: c.x, z: c.z, r: this.opts.maxDist + mesh.boundingSphere!.radius };
+      }
+      return mesh;
+    });
+    if (meshes.length === 1) return meshes[0];
+    const g = new THREE.Group();
+    g.name = this.opts.name ?? '';
+    g.add(...meshes);
+    return g;
   }
 }
 
