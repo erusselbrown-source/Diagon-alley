@@ -22,7 +22,7 @@ function decalMat(params: THREE.MeshStandardMaterialParameters, layer: number): 
 
 const LAYER = { grass: 1, parking: 2, plaza: 3, road: 4, walk: 5, mark: 6 } as const;
 
-interface Road { line: LineSpec; width: number; kind: 'motorway' | 'primary' | 'secondary' | 'tertiary' | 'service' | 'walk' | 'path' }
+interface Road { line: LineSpec; width: number; kind: 'motorway' | 'primary' | 'secondary' | 'tertiary' | 'service' | 'walk' | 'path'; link?: boolean }
 
 export function buildLandscape(data: CampusData, buildings: Building[], anisotropy: number): LandscapeResult {
   const group = new THREE.Group();
@@ -86,7 +86,7 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
       blockers.push(outer);
     }
     else if (k === 'track') capArea(mTrack, outer, a.holes, 0.004, 4);
-    else if (k === 'mulch') capArea(mMulch, outer, a.holes, 0.006, 3);
+    else if (k === 'mulch' || k === 'landuse:flowerbed') capArea(mMulch, outer, a.holes, 0.006, 3);
     else if (k.startsWith('pitch:')) pitch(a, outer);
   }
 
@@ -128,13 +128,21 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
       return;
     }
     if (sport === 'baseball' || sport === 'softball') {
-      // `outer` is a sector: first vertex is home plate.
+      // Fields are mapped as a quarter-circle: home plate is the sharpest (~90°) corner.
       capArea(mTurf, outer, [], 0.008, 20);
-      const home = a.outer[0];
-      const base = sport === 'baseball' ? 27.43 : 18.29;
-      // Diamond points toward the outfield's mean direction
-      const mid = a.outer[Math.floor(a.outer.length / 2)];
-      const ang = Math.atan2(mid[1] - home[1], mid[0] - home[0]);
+      let hi = 0, sharp = Infinity;
+      for (let i = 0; i < a.outer.length; i++) {
+        const p0 = a.outer[(i - 1 + a.outer.length) % a.outer.length], p1 = a.outer[i], p2 = a.outer[(i + 1) % a.outer.length];
+        const v1x = p0[0] - p1[0], v1z = p0[1] - p1[1], v2x = p2[0] - p1[0], v2z = p2[1] - p1[1];
+        const ang = Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1z * v2z) / ((Math.hypot(v1x, v1z) * Math.hypot(v2x, v2z)) || 1))));
+        if (ang < sharp && Math.hypot(v1x, v1z) > 5 && Math.hypot(v2x, v2z) > 5) { sharp = ang; hi = i; }
+      }
+      const home = a.outer[hi];
+      const fieldBB = bounds(a.outer);
+      const span = Math.max(fieldBB.x1 - fieldBB.x0, fieldBB.z1 - fieldBB.z0);
+      const base = sport === 'softball' || span < 85 ? 18.29 : 27.43;
+      const [gcx, gcz] = [a.outer.reduce((t, p) => t + p[0], 0) / a.outer.length, a.outer.reduce((t, p) => t + p[1], 0) / a.outer.length];
+      const ang = Math.atan2(gcz - home[1], gcx - home[0]);
       const P = (r: number, da: number): Pt => [home[0] + Math.cos(ang + da) * r, home[1] + Math.sin(ang + da) * r];
       // infield dirt: circle-ish arc + diamond
       const dirt: Pt[] = [home, P(base * 1.05, -Math.PI / 4)];
@@ -147,19 +155,28 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
         capArea(decalMat({ map: mTurf.map, roughness: 0.95 }, LAYER.walk), orient(g), [], 0.014, 20);
       }
       // foul lines
-      const far = Math.hypot(a.outer[1][0] - home[0], a.outer[1][1] - home[1]);
+      const far = Math.max(...a.outer.map((p) => Math.hypot(p[0] - home[0], p[1] - home[1]))) * 0.97;
       stripe(whites, home, P(far, -Math.PI / 4), 0.1, 0.02);
       stripe(whites, home, P(far, Math.PI / 4), 0.1, 0.02);
       // bases + mound
       for (const p of [P(base, -Math.PI / 4), P(base * Math.SQRT2, 0), P(base, Math.PI / 4)]) whites.add(p[0], 0.05, p[1], ang, 0.38, 0.08, 0.38);
-      const mound = P(sport === 'baseball' ? 18.44 : 13.1, 0);
+      const mound = P(base > 20 ? 18.44 : 13.1, 0);
       const mm = new THREE.Mesh(new THREE.SphereGeometry(2.7, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), mClay);
       mm.scale.y = 0.1; mm.position.set(mound[0], 0, mound[1]); mm.receiveShadow = true;
       group.add(mm);
       // outfield fence
-      for (let i = 1; i < a.outer.length - 1; i++) fences.addAlong(a.outer[i], a.outer[i + 1], 0, 2.4, 0.15, 0);
+      for (let i = 0; i < a.outer.length; i++) {
+        const j = (i + 1) % a.outer.length;
+        if (i === hi || j === hi || i === (hi - 1 + a.outer.length) % a.outer.length) continue; // foul-line sides stay open
+        fences.addAlong(a.outer[i], a.outer[j], 0, 2.4, 0.15, 0);
+      }
       // backstop
       backstop.push([home[0] - Math.cos(ang) * 18, home[1] - Math.sin(ang) * 18, ang]);
+      return;
+    }
+    if (sport !== 'tennis' && sport !== 'basketball') {
+      // other sports (gymnastics, beach volleyball…): plain surface
+      capArea(/volley|sand/.test(sport) ? decalMat({ color: 0xd9c49a, roughness: 1 }, LAYER.plaza) : mCourt, outer, [], 0.008, 4);
       return;
     }
     if (sport === 'tennis' || sport === 'basketball') {
@@ -191,12 +208,18 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
 
   // ── roads & paths
   const roads: Road[] = data.lines.map((line) => {
-    const k = line.kind.replace('hw:', '');
+    const link = line.kind.endsWith('_link');
+    const k = line.kind.replace('hw:', '').replace('_link', '');
     const kind: Road['kind'] = k === 'motorway' || k === 'trunk' ? 'motorway' : k === 'primary' ? 'primary' : k === 'secondary' ? 'secondary'
       : k === 'tertiary' || k === 'residential' || k === 'unclassified' ? 'tertiary' : k === 'service' ? 'service'
       : k === 'path' || k === 'track' || k === 'bridleway' ? 'path' : 'walk';
-    const width = line.width ?? ({ motorway: 40, primary: 24, secondary: 16, tertiary: 11, service: 7, walk: 4, path: 2.5 } as const)[kind];
-    return { line, width, kind };
+    const base = ({ motorway: 32, primary: 22, secondary: 15, tertiary: 10, service: 6, walk: 3, path: 2 } as const)[kind];
+    const svc = line.service;
+    let width = line.width ?? (line.lanes && kind !== 'walk' && kind !== 'path' ? line.lanes * 3.5 + (line.oneway ? 1 : 2) : line.oneway ? Math.max(5, base / 2) : base);
+    if (!line.width && link) width = 5.5;
+    if (!line.width && (svc === 'driveway' || svc === 'drive-through')) width = 4;
+    if (!line.width && line.footway === 'sidewalk') width = 2;
+    return { line, width, kind, link };
   }).filter((r) => !/^(rail|barrier|water|tree_row|bridge)/.test(r.line.kind) && r.line.pts.length >= 2);
 
   for (const r of roads) {
@@ -210,33 +233,38 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
     g.ribbon(pts, r.width, 0.01, 6, 6);
     push(mAsphalt, g.build());
     // curbs + sidewalks on city streets
+    const sides = r.line.oneway ? [1] : [-1, 1]; // dual carriageways: outer (right-hand) side only
     if (r.kind !== 'motorway') {
       for (const side of [-1, 1]) {
         const off = offsetLine(pts, side * (r.width / 2 + 0.15));
         for (let i = 0; i < off.length - 1; i++) curbs.addAlong(off[i], off[i + 1], 0, 0.15, 0.3, 0);
-        if (r.kind !== 'service') {
+        if (r.kind !== 'service' && !r.link && sides.includes(side)) {
           const sw = new GeoBuilder(); sw.ribbon(offsetLine(pts, side * (r.width / 2 + 1.9)), 3.2, 0.14, 3, 3); push(mWalk, sw.build());
         }
       }
     } else {
       // freeway: sound walls on both sides
-      for (const side of [-1, 1]) {
+      for (const side of r.link ? [] : sides) {
         const off = offsetLine(pts, side * (r.width / 2 + 3));
         for (let i = 0; i < off.length - 1; i++) soundWall.addAlong(off[i], off[i + 1], 0, 4.8, 0.35, 0);
       }
     }
     // lane markings
-    const lanes = r.line.lanes ?? (r.kind === 'service' ? 2 : r.kind === 'tertiary' ? 2 : 4);
+    const lanes = r.line.lanes ?? (r.line.oneway ? Math.max(1, Math.round(r.width / 3.6)) : r.kind === 'service' || r.kind === 'tertiary' ? 2 : 4);
     const half = lanes / 2;
     const lw = r.width / lanes;
-    if (r.kind !== 'service') {
+    if (r.line.oneway && r.kind !== 'service') {
+      for (let k = 1; k < lanes; k++) for (const s of segs(offsetLine(pts, -r.width / 2 + k * lw))) dashes(whites, s[0], s[1], 3, 9, 0.12);
+      for (const s of segs(offsetLine(pts, r.width / 2 - 0.4))) stripe(whites, s[0], s[1], 0.12);
+      for (const s of segs(offsetLine(pts, -r.width / 2 + 0.4))) stripe(yellows, s[0], s[1], 0.12);
+    } else if (r.kind !== 'service') {
       if (r.kind === 'motorway' || r.kind === 'primary') {
         // centre median / double yellow
         for (const d of [-0.18, 0.18]) for (const s of segs(offsetLine(pts, d))) stripe(yellows, s[0], s[1], 0.12);
       } else for (const s of segs(pts)) dashes(yellows, s[0], s[1], 3, 6, 0.12);
       for (let k = 1; k < half; k++) for (const side of [-1, 1]) for (const s of segs(offsetLine(pts, side * k * lw))) dashes(whites, s[0], s[1], 3, 9, 0.12);
       for (const side of [-1, 1]) for (const s of segs(offsetLine(pts, side * (r.width / 2 - 0.4)))) stripe(whites, s[0], s[1], 0.12);
-    } else {
+    } else if (!r.line.service && r.width >= 6) {
       for (const s of segs(pts)) dashes(yellows, s[0], s[1], 2, 5, 0.1);
     }
   }
@@ -292,7 +320,7 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
 
   // ── street trees, lawn trees, arboretum woods
   const trees = treeBatches();
-  const solid = buildings.map((b) => b.ring);
+  const solid = buildings.filter((b) => !b.canopy).map((b) => b.ring);
   const paved = roads;
   const isClear = (x: number, z: number, margin: number) => {
     for (const s of solid) if (pointInPoly(x, z, s) || nearRing(x, z, s, margin)) return false;
@@ -306,7 +334,7 @@ export function buildLandscape(data: CampusData, buildings: Building[], anisotro
   for (const a of lawns) {
     const o = orient(a.outer);
     const area = Math.abs(signedArea(o));
-    const density = a.kind === 'wood' ? 1 / 70 : a.kind === 'garden' ? 1 / 260 : a.kind === 'orchard' ? 0 : 1 / 420;
+    const density = a.kind === 'wood' || /arboretum/i.test(a.name ?? '') ? 1 / 110 : a.kind === 'garden' ? 1 / 260 : a.kind === 'orchard' ? 0 : 1 / 420;
     const n = Math.floor(area * density);
     const bb = bounds(o);
     for (let i = 0, t = 0; i < n && t < n * 6; t++) {
@@ -505,11 +533,12 @@ function buildTraffic(roads: Road[], rng: SeededRandom, colors: THREE.Color[]) {
   group.name = 'traffic';
   const geos = carBatches();
   interface Car { road: Road; lane: number; s: number; speed: number; color: THREE.Color }
-  const lanesOf = (r: Road) => r.line.lanes ?? 4;
+  const lanesOf = (r: Road) => r.line.lanes ?? (r.line.oneway ? Math.max(1, Math.round(r.width / 3.6)) : 4);
   const lengths = roads.map((r) => { let L = 0; for (let i = 0; i < r.line.pts.length - 1; i++) L += Math.hypot(r.line.pts[i + 1][0] - r.line.pts[i][0], r.line.pts[i + 1][1] - r.line.pts[i][1]); return L; });
   const cars: Car[] = [];
   roads.forEach((r, ri) => {
-    const n = Math.floor((lengths[ri] / (r.kind === 'motorway' ? 28 : 55)) * (lanesOf(r) / 2));
+    if (r.link || lengths[ri] < 150) return; // short pieces would make cars pop at their ends
+    const n = Math.floor((lengths[ri] / (r.kind === 'motorway' ? 28 : 55)) * (lanesOf(r) / (r.line.oneway ? 1 : 2)));
     for (let i = 0; i < n; i++) {
       const lane = rng.int(0, lanesOf(r) - 1);
       const base = r.kind === 'motorway' ? 27 : 15;
@@ -543,11 +572,12 @@ function buildTraffic(roads: Road[], rng: SeededRandom, colors: THREE.Color[]) {
       const ri = roads.indexOf(c.road);
       const L = lengths[ri];
       const lanes = lanesOf(c.road);
-      const forward = c.lane >= lanes / 2; // right-hand traffic: lanes on the right of travel go forward
+      const oneway = !!c.road.line.oneway;
+      const forward = oneway || c.lane >= lanes / 2; // right-hand traffic: lanes on the right of travel go forward
       c.s += c.speed * dt * (forward ? 1 : -1);
       const at = sample(c.road, L, c.s);
       const lw = c.road.width / lanes;
-      const off = (c.lane - lanes / 2 + 0.5) * lw; // + = right of the polyline direction
+      const off = (c.lane - lanes / 2 + 0.5) * lw; // + = right of the polyline direction (centred for one-ways)
       const x = at.x - at.dz * off, z = at.z + at.dx * off;
       const yaw = Math.atan2(at.dx, at.dz) + (forward ? 0 : Math.PI);
       m.compose(p.set(x, 0, z), q.setFromAxisAngle(up, yaw), s);

@@ -67,7 +67,13 @@ scene.traverse((o) => {
   if (o.name === 'lamp-heads') lampMats.push(m);
 });
 
-const explorer = new Explorer(camera, renderer.domElement, [...buildings.map((b) => b.ring), ...land.blockers]);
+const explorer = new Explorer(camera, renderer.domElement, [...buildings.filter((b) => !b.canopy).map((b) => b.ring), ...land.blockers]);
+// overview starts centred on the campus
+{
+  const ring = data.campus[0] ?? buildings[0].ring;
+  const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  explorer.teleport((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2);
+}
 
 let time: TimeOfDay = 'day';
 const envCache = new Map<TimeOfDay, THREE.Texture>();
@@ -106,9 +112,10 @@ explorer.onModeChange = (m) => ui!.setMode(m);
 renderer.domElement.addEventListener('click', () => explorer.lock());
 
 titleCard(data.attribution, approximate).then(() => {
-  // start on Titan Walk, looking north toward the Pollak Library
+  // start in front of the Pollak Library
   setMode('walk');
-  explorer.teleport(-6, 228, 0);
+  const lib = buildings.find((b) => /poll?ac?k|library/i.test(b.name)) ?? buildings[0];
+  explorer.teleport(lib.entrance.x, lib.entrance.z, lib.entrance.yaw);
   if (!IS_TOUCH) explorer.lock();
 });
 
@@ -166,12 +173,20 @@ function neighbourhood(d: CampusData): BuildingSpec[] {
     const t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / L2));
     return Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t) < (l.width ?? 20) / 2 + 12;
   }));
-  const blocks: [number, number, number, number][] = [[-760, -900, -450, 440], [-700, 410, 560, 760]];
+  // Only fill beyond the mapped area: inside it, real (OSM) buildings already stand.
+  const all = d.buildings.flatMap((b) => b.outer);
+  const mx0 = Math.min(...all.map((p) => p[0])), mx1 = Math.max(...all.map((p) => p[0]));
+  const mz0 = Math.min(...all.map((p) => p[1])), mz1 = Math.max(...all.map((p) => p[1]));
+  const mapped = d !== HAND_LAYOUT;
+  const blocks: [number, number, number, number][] = mapped
+    ? [[mx0 - 320, mz0 - 280, mx1 + 320, mz1 + 280]]
+    : [[-760, -900, -450, 440], [-700, 410, 560, 760]];
   for (const [x0, z0, x1, z1] of blocks) {
-    for (let x = x0; x < x1; x += 48) for (let z = z0; z < z1; z += 42) {
+    for (let x = x0; x < x1; x += mapped ? 60 : 48) for (let z = z0; z < z1; z += mapped ? 52 : 42) {
       const cx = x + rng.range(-4, 4), cz = z + rng.range(-4, 4);
       const w = rng.range(22, 36), dd = rng.range(16, 26);
       const corners: Pt[] = [[cx - w / 2, cz - dd / 2], [cx + w / 2, cz - dd / 2], [cx + w / 2, cz + dd / 2], [cx - w / 2, cz + dd / 2]];
+      if (mapped && cx > mx0 - 20 && cx < mx1 + 20 && cz > mz0 - 20 && cz < mz1 + 20) continue;
       if (corners.some(([px, pz]) => occupied(px, pz) || road(px, pz)) || rng.chance(0.15)) continue;
       out.push({ id: `nb-${out.length}`, name: 'Off-campus', simple: true, levels: rng.int(1, 3), style: 'stucco', tint: rng.pick(['#e8dcc4', '#dccbb0', '#efe4d0', '#d9c7a8', '#e4d2c0']), outer: corners });
     }

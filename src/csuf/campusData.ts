@@ -23,7 +23,8 @@ export type BuildingStyle =
   | 'brick'       // red brick (Visual Arts, Heritage House area)
   | 'garage'      // open-deck parking structure
   | 'arena'       // tall single volume with clerestory (Titan Gym, CPAC fly tower)
-  | 'house';      // pitched-roof cottage (Heritage House, Alumni House)
+  | 'house'       // pitched-roof cottage (Heritage House, Alumni House)
+  | 'bleachers';  // stepped stadium seating
 
 export interface BuildingSpec {
   id: string;
@@ -44,6 +45,14 @@ export interface BuildingSpec {
   info?: string;
   /** Background/context building: lighter facade detail (no window surrounds, no roof plant). */
   simple?: boolean;
+  /** Open-sided roof on posts (covered walks, carports, solar canopies): no walls, no collision. */
+  canopy?: boolean;
+  // Raw OSM tags carried by scripts/csuf-osm-to-json.mjs
+  kind?: string;
+  parking?: string;
+  amenity?: string;
+  leisure?: string;
+  power?: string;
 }
 
 export type AreaKind =
@@ -57,7 +66,7 @@ export type LineKind =
   | 'hw:motorway' | 'hw:primary' | 'hw:secondary' | 'hw:tertiary' | 'hw:residential' | 'hw:service'
   | 'hw:footway' | 'hw:pedestrian' | 'hw:path' | 'hw:steps' | 'hw:cycleway';
 
-export interface LineSpec { kind: LineKind | string; name?: string; width?: number; lanes?: number; pts: Pt[]; closed?: boolean; bridge?: boolean }
+export interface LineSpec { kind: LineKind | string; name?: string; width?: number; lanes?: number; pts: Pt[]; closed?: boolean; bridge?: boolean; oneway?: boolean; service?: string; footway?: string; tunnel?: boolean; layer?: number }
 
 export interface CampusData {
   attribution: string;
@@ -328,7 +337,7 @@ export async function loadCampus(): Promise<CampusData> {
   const loader = mods['./data/campus.json'];
   if (loader) {
     const osm = (await loader()).default;
-    if (osm.buildings?.length) return osm;
+    if (osm.buildings?.length) return adaptOsm(osm);
   }
   return HAND_LAYOUT;
 }
@@ -336,8 +345,8 @@ export async function loadCampus(): Promise<CampusData> {
 /** Name → style/levels hints, applied to OSM buildings that lack tags. */
 export const STYLE_HINTS: { match: RegExp; style: BuildingStyle; levels?: number; height?: number; tint?: string }[] = [
   { match: /mihaylo/i, style: 'glass', levels: 5, tint: '#d9cdb7' },
-  { match: /pollak.*north|library north/i, style: 'brutalist', levels: 6 },
-  { match: /pollak|library/i, style: 'glass', levels: 4 },
+  { match: /poll?ac?k.*north|library north/i, style: 'brutalist', levels: 6 },
+  { match: /poll?ac?k|library/i, style: 'brutalist', levels: 5 },
   { match: /mccarthy/i, style: 'brutalist', levels: 6 },
   { match: /humanities/i, style: 'brutalist', levels: 6 },
   { match: /langsdorf/i, style: 'finned', levels: 7 },
@@ -353,5 +362,74 @@ export const STYLE_HINTS: { match: RegExp; style: BuildingStyle; levels?: number
   { match: /visual arts/i, style: 'brick', levels: 2 },
   { match: /performing arts|clayes/i, style: 'stucco', levels: 4 },
   { match: /heritage house|alumni/i, style: 'house' },
-  { match: /hall|housing|residence|dorm/i, style: 'stucco', levels: 4 },
+  { match: /gord[ao]n hall/i, style: 'stucco', levels: 4 },
+  { match: /\b(acacia|birch|cypress|elm|fig|holly|juniper|manzanita|oak|pine|willow|laurel|sycamore|valencia)\b.*hall|housing|residence|dorm/i, style: 'stucco', levels: 4 },
+  { match: /hall/i, style: 'stucco', levels: 4 },
 ];
+
+const PALETTE = ['#e4d8c2', '#dccdb4', '#e8e0d0', '#d6c8b0', '#e0d2bc', '#cfc6b8', '#e9dcc6'];
+
+/**
+ * Turn raw OSM building records into specs the generator understands:
+ * styles from tags and names, sensible storey defaults, canopies for roofs
+ * and carports, and drop duplicate outlines nested inside a larger one.
+ */
+function adaptOsm(d: CampusData): CampusData {
+  const area = (p: Pt[]) => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return Math.abs(a / 2); };
+  const inside = (x: number, z: number, p: Pt[]) => {
+    let r = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const [xi, zi] = p[i], [xj, zj] = p[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) r = !r;
+    }
+    return r;
+  };
+  const onCampus = (x: number, z: number) => d.campus.some((c) => inside(x, z, c));
+  const garages: BuildingSpec[] = [];
+  const out: BuildingSpec[] = [];
+  for (const b of d.buildings) {
+    const k = b.kind ?? 'yes';
+    const s: BuildingSpec = { ...b };
+    const [cx, cz] = b.outer.reduce((a, p) => [a[0] + p[0] / b.outer.length, a[1] + p[1] / b.outer.length], [0, 0]);
+    const hint = b.name ? STYLE_HINTS.find((h) => h.match.test(b.name!)) : undefined;
+    if (k === 'roof' || k === 'carport' || k === 'canopy' || b.power) {
+      s.canopy = true; s.style = 'stucco'; s.minHeight = b.minHeight ?? 3.2; s.height = (b.minHeight ?? 3.2) + 0.45;
+    } else if (b.parking === 'multi-storey' || k === 'parking' || /parking structure/i.test(b.name ?? '')) {
+      s.style = 'garage'; s.levels = b.levels ?? 5; s.height = b.height ?? s.levels * 3.1 + 1.1;
+      garages.push(s);
+    } else if (b.leisure === 'bleachers' || k === 'grandstand') {
+      s.style = 'bleachers'; s.height = b.height ?? 8;
+    } else if (k === 'stadium') {
+      s.style = 'arena'; s.height = b.height ?? 12;
+    } else if (k === 'house' || k === 'detached') {
+      s.style = 'house'; s.levels = b.levels ?? 1;
+    } else if (k === 'greenhouse') {
+      s.style = 'glass'; s.levels = 1; s.height = 5;
+    } else {
+      s.style = hint?.style ?? 'stucco';
+      s.levels = b.levels ?? hint?.levels ?? (k === 'apartments' ? 2 : k === 'university' || k === 'public' || k === 'school' ? 3 : 1);
+      if (!b.height && hint?.height) s.height = hint.height;
+    }
+    s.tint = hint?.tint ?? PALETTE[Math.abs(hashStr(b.id)) % PALETTE.length];
+    if (!onCampus(cx, cz) && !b.name) s.simple = true;
+    if (!b.name) s.name = onCampus(cx, cz) ? 'Campus building' : 'Off-campus';
+    out.push(s);
+  }
+  // Solar canopies on garage roofs sit above the top deck.
+  for (const s of out) {
+    if (!s.canopy) continue;
+    const [cx, cz] = s.outer[0];
+    const g = garages.find((g) => inside(cx, cz, g.outer) || s.outer.some(([x, z]) => inside(x, z, g.outer)));
+    if (g) { s.minHeight = (g.height ?? 15) + 2.8; s.height = s.minHeight + 0.4; }
+  }
+  // Drop outlines wholly inside a larger, at-least-as-tall building (duplicate mapping).
+  const solid = out.filter((s) => !s.canopy);
+  const keep = out.filter((s) => {
+    if (s.canopy) return true;
+    const a = area(s.outer);
+    return !solid.some((o) => o !== s && area(o.outer) > a && (o.levels ?? 1) >= (s.levels ?? 1) && s.outer.every(([x, z]) => inside(x, z, o.outer)));
+  });
+  return { ...d, buildings: keep };
+}
+
+function hashStr(s: string): number { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }

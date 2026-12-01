@@ -68,7 +68,18 @@ export function buildSigns(buildings: Building[]): THREE.Group {
       const { x, z, yaw } = b.entrance;
       // entrance point is 9 m out; the wall is 9 m back along -normal
       const nx = Math.sin(yaw), nz = Math.cos(yaw);
-      const wx = x - nx * 9, wz = z - nz * 9;
+      // walk back from the entrance to the wall it faces
+      let wd = 9;
+      for (let k = 0; k < b.ring.length; k++) {
+        const p = b.ring[k], q = b.ring[(k + 1) % b.ring.length];
+        const ex = q[0] - p[0], ez = q[1] - p[1], el = Math.hypot(ex, ez) || 1;
+        const enx = ez / el, enz = -ex / el;
+        if (enx * nx + enz * nz < 0.99) continue;
+        const d = (x - p[0]) * enx + (z - p[1]) * enz;
+        const t = ((x - p[0]) * ex + (z - p[1]) * ez) / (el * el);
+        if (d > 0 && t > 0 && t < 1) { wd = d; break; }
+      }
+      const wx = x - nx * wd, wz = z - nz * wd;
       const garage = b.style === 'garage';
       const out = garage ? 0.35 : b.style === 'brutalist' ? 0.8 : b.style === 'finned' ? 0.75 : b.style === 'glass' ? 0.6 : 0.3;
       const y = garage ? b.height - 0.55 : Math.min(b.base + b.floorH + 0.5, b.height - 1.2);
@@ -81,7 +92,7 @@ export function buildSigns(buildings: Building[]): THREE.Group {
     }
     // monument sign beside the entrance walk
     const { x, z, yaw } = b.entrance;
-    const sx = x + Math.cos(yaw) * 5, sz = z - Math.sin(yaw) * 5;
+    const sx = x + Math.cos(yaw) * 5 - Math.sin(yaw) * 3, sz = z - Math.sin(yaw) * 5 - Math.cos(yaw) * 3;
     stone.add(sx, 0.75, sz, yaw, 3.2, 0.9, 0.35);
     base.add(sx, 0.15, sz, yaw, 3.5, 0.3, 0.55);
     for (const side of [1, -1]) {

@@ -116,6 +116,9 @@ function addBuilding(el, outer, holes) {
     material: t['building:material'] || t['building:facade:material'] || undefined,
     colour: t['building:colour'] || undefined,
     parking: t.parking || (t.amenity === 'parking' ? 'yes' : undefined),
+    amenity: t.amenity || undefined,
+    leisure: t.leisure || undefined,
+    power: t.power || undefined,
     outer,
     holes: holes.length ? holes : undefined,
   });

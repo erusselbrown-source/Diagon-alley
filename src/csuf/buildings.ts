@@ -20,6 +20,8 @@ export interface Building {
   height: number;
   tint: THREE.Color;
   simple: boolean;
+  canopy: boolean;
+  solar: boolean;
   /** A point on the pavement in front of the main entrance, and the yaw to face the door. */
   entrance: { x: number; z: number; yaw: number };
 }
@@ -30,7 +32,7 @@ export interface BuildingsResult {
 }
 
 const FLOOR_H: Record<BuildingStyle, number> = {
-  brutalist: 4.3, finned: 4.2, glass: 4.4, stucco: 3.9, brick: 4.4, garage: 3.1, arena: 6, house: 3.3,
+  brutalist: 4.3, finned: 4.2, glass: 4.4, stucco: 3.9, brick: 4.4, garage: 3.1, arena: 6, house: 3.3, bleachers: 8,
 };
 
 function resolve(spec: BuildingSpec): Building | null {
@@ -38,7 +40,7 @@ function resolve(spec: BuildingSpec): Building | null {
   if (outer.length < 3 || Math.abs(signedArea(outer)) < 12) return null;
   const hint = spec.name ? STYLE_HINTS.find((h) => h.match.test(spec.name!)) : undefined;
   const style: BuildingStyle = spec.style ?? hint?.style ?? 'stucco';
-  const housing = /housing|residence|hall \(/i.test(spec.name ?? '');
+  const housing = /housing|residence|hall \(|\b(acacia|birch|cypress|elm|fig|holly|juniper|manzanita|oak|pine|willow|laurel|sycamore|valencia)\b/i.test(spec.name ?? '');
   const floorH = housing ? 3.2 : FLOOR_H[style];
   const levels = Math.max(1, Math.round(spec.levels ?? hint?.levels ?? (spec.height ? spec.height / floorH : 2)));
   const base = spec.minHeight ?? 0;
@@ -69,6 +71,8 @@ function resolve(spec: BuildingSpec): Building | null {
     tint: new THREE.Color(spec.tint ?? hint?.tint ?? (style === 'brick' ? '#a1614a' : '#d8cfbf')),
     entrance: { x: mx, z: mz, yaw: Math.atan2(nx, nz) },
     simple: !!spec.simple,
+    canopy: !!spec.canopy,
+    solar: !!spec.power,
   };
 }
 
@@ -93,6 +97,7 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
   const group = new THREE.Group();
   group.name = 'buildings';
   const buildings = data.buildings.map(resolve).filter((b): b is Building => !!b);
+  placeEntrances(buildings);
 
   // ── shared materials (vertex-tinted so one material covers every building of a style)
   const tex = (t: THREE.Texture) => { t.anisotropy = anisotropy; return t; };
@@ -135,9 +140,34 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
 
   const trimColor = new THREE.Color();
 
+  const pitchCentres: Pt[] = data.areas.filter((a) => a.kind.startsWith('pitch') || a.kind === 'track').map((a) => centroid(a.outer));
+  const mBench = new THREE.MeshStandardMaterial({ map: mTrim.map, color: 0xb9b4aa, roughness: 0.85 });
+  const benchBatch = new InstanceBatch(UNIT_BOX, mBench, { castShadow: true, name: 'bleachers' });
+  const postBatch = new InstanceBatch(new THREE.CylinderGeometry(0.12, 0.12, 1, 8), mRail, { castShadow: true, name: 'canopy-posts' });
+
   for (const b of buildings) {
     const rng = new SeededRandom(`bldg:${b.id}`);
     const E = edges(b.ring);
+    if (b.canopy) {
+      // Roof slab on posts: covered walkways, carports, solar canopies.
+      const g = new GeoBuilder();
+      g.cap(b.ring, b.holes, b.height, 4);
+      g.cap(b.ring, b.holes, b.base, 4, true);
+      g.walls(b.ring, b.base, b.height, 4);
+      bodyGeo.concrete.push(tinted(g.build(), new THREE.Color(b.solar ? 0x2a3550 : 0xd6d0c4)));
+      for (const e of E) {
+        const n = Math.max(1, Math.round(e.len / 7));
+        for (let i = 0; i < n; i++) {
+          const s = (e.len * i) / n;
+          postBatch.add(e.a[0] + e.dx * s - e.nx * 0.4, b.base / 2, e.a[1] + e.dz * s - e.nz * 0.4, 0, 1, b.base, 1);
+        }
+      }
+      continue;
+    }
+    if (b.style === 'bleachers') {
+      bleachers(b);
+      continue;
+    }
     const { base, height: H, floorH: fh, levels } = b;
     const top = H;
     const bodyKind = b.style === 'brick' ? 'brick' : b.style === 'brutalist' || b.style === 'finned' || b.style === 'garage' || b.style === 'arena' ? 'concrete' : 'stucco';
@@ -238,6 +268,33 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
     }
   }
 
+  /** Stepped seating over the footprint's oriented box, rising away from the nearest field. */
+  function bleachers(b: Building): void {
+    let best = 0, ang = 0;
+    for (const e of edges(b.ring)) if (e.len > best) { best = e.len; ang = Math.atan2(e.dz, e.dx); }
+    const c = Math.cos(ang), s = Math.sin(ang);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [x, z] of b.ring) {
+      const u = x * c + z * s, v = -x * s + z * c;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    const [cx, cz] = centroid(b.ring);
+    let field: Pt = [cx, cz + 1], fd = Infinity;
+    for (const p of pitchCentres) { const d = Math.hypot(p[0] - cx, p[1] - cz); if (d < fd) { fd = d; field = p; } }
+    const fv = -field[0] * s + field[1] * c;
+    const towardLow = fv < (v0 + v1) / 2; // field on the v0 side → seats rise toward v1
+    const depth = v1 - v0, rows = Math.max(3, Math.floor(depth / 0.85));
+    const rowD = depth / rows, rise = Math.min(0.45, (b.height - 0.6) / rows);
+    const um = (u0 + u1) / 2;
+    for (let r = 0; r < rows; r++) {
+      const v = towardLow ? v0 + (r + 0.5) * rowD : v1 - (r + 0.5) * rowD;
+      const h = 0.45 + r * rise;
+      benchBatch.add(um * c - v * s, h / 2, um * s + v * c, -ang, u1 - u0, h, rowD + 0.02);
+    }
+    const back = towardLow ? v1 : v0, top = 0.45 + rows * rise;
+    rail.add(um * c - back * s, top + 0.55, um * s + back * c, -ang, u1 - u0, 1.1, 0.06);
+  }
+
   /** Style-specific facade for one edge. */
   function facade(b: Building, e: Edge, rng: SeededRandom): void {
     const { base, floorH: fh, levels, height: H } = b;
@@ -311,7 +368,7 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
               continue;
             }
             onEdge(glass, e, s, 0.03, yc, w, h, 0.06);
-            if (b.simple) { onEdge(trimT, e, s, 0.12, yc - h / 2 - 0.06, w + 0.3, 0.12, 0.26, tc); continue; }
+            if (b.simple) continue;
             onEdge(trimT, e, s - w / 2 - 0.09, 0.1, yc, 0.18, h + 0.1, 0.22, tc);
             onEdge(trimT, e, s + w / 2 + 0.09, 0.1, yc, 0.18, h + 0.1, 0.22, tc);
             onEdge(trimT, e, s, 0.1, yc + h / 2 + 0.1, w + 0.36, 0.2, 0.22, tc);
@@ -350,6 +407,7 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
           for (let i = 0; i < n; i++) {
             const s = (L - n * 2.6) / 2 + 2.6 * (i + 0.5);
             onEdge(glass, e, s, 0.03, yc, 0.9, 1.7, 0.06);
+            if (b.simple) continue;
             onEdge(trimT, e, s, 0.08, yc + 1.0, 1.3, 0.22, 0.18, new THREE.Color(1, 1, 1));
             onEdge(trimT, e, s, 0.12, yc - 0.92, 1.25, 0.1, 0.26, new THREE.Color(1, 1, 1));
             onEdge(frame, e, s, 0.05, yc, 0.9, 0.06, 0.08);
@@ -359,6 +417,7 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
         break;
       }
       case 'garage':
+      case 'bleachers':
         break;
     }
   }
@@ -373,9 +432,39 @@ export function buildBuildings(data: CampusData, anisotropy: number): BuildingsR
   add(mergedMesh(deckGeo, mDeck, true));
   add(mergedMesh(darkGeo, mDark, false));
   add(mergedMesh(tileGeo, mTile, true));
-  for (const batch of [glass, trimT, trim, frame, mech, rail, darkB]) add(batch.build());
+  for (const batch of [glass, trimT, trim, frame, mech, rail, darkB, benchBatch, postBatch]) add(batch.build());
 
   return { group, buildings };
+}
+
+/**
+ * The main entrance faces open ground: take the longest wall whose standing spot
+ * (12 m out from its midpoint) is clear of every footprint, so a concave
+ * footprint never puts the visitor in a courtyard or inside a neighbouring wing.
+ */
+function placeEntrances(all: Building[]): void {
+  const boxes = all.map((b) => ({ b, ...bounds(b.ring) }));
+  const blocked = (x: number, z: number) => boxes.some((o) => !o.b.canopy && x > o.x0 - 2 && x < o.x1 + 2 && z > o.z0 - 2 && z < o.z1 + 2 &&
+    (pointInPoly(x, z, o.b.ring) || o.b.ring.some((p, i) => { const q = o.b.ring[(i + 1) % o.b.ring.length]; return distSeg(x, z, p, q) < 2; })));
+  for (const b of all) {
+    if (b.canopy) continue;
+    const es = edges(b.ring).sort((p, q) => q.len - p.len);
+    for (const e of es) {
+      const mx = (e.a[0] + e.b[0]) / 2, mz = (e.a[1] + e.b[1]) / 2;
+      const x = mx + e.nx * 12, z = mz + e.nz * 12;
+      if (blocked(x, z) || blocked(mx + e.nx * 4, mz + e.nz * 4)) continue;
+      const far = !blocked(mx + e.nx * 24, mz + e.nz * 24) && !blocked(mx + e.nx * 18, mz + e.nz * 18);
+      const d = far ? 21 : 9;
+      b.entrance = { x: mx + e.nx * d, z: mz + e.nz * d, yaw: Math.atan2(e.nx, e.nz) };
+      break;
+    }
+  }
+}
+
+function distSeg(x: number, z: number, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
+  return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
 }
 
 /** Inset a positive-oriented ring by `d` metres (simple per-vertex bisector offset). */
