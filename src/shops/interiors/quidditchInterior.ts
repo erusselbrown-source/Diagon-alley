@@ -217,7 +217,7 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
     ...(XW - VR > 0.1 ? [run(XW, ZP, VR, ZP)] : []),
     run(VR, ZP, VR, ZF), run(VL, ZF, VL, ZP), run(VL, ZP, -XW, ZP),
   ];
-  const [rLeft, rBack, rRight] = runs;
+  const [rLeft, , rRight] = runs;
   const rPartL = runs[runs.length - 1];
   const DADO = 1.0;
   for (const r of runs) {
