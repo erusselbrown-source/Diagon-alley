@@ -560,6 +560,44 @@ export class Soundscape {
       }
       case 'puff': this.noiseBurst(p, this.pink, now, 0.02, 0.3, 0.2, [this.filter('lowpass', 900)]); break;
       case 'creak': this.creak(pos, 1.2); break;
+      // ---- shop creatures & tools (Malkin's, apothecary, menagerie) ----
+      case 'snip': for (let i = 0; i < 2; i++) {
+        this.noiseBurst(p, this.white, now + i * 0.09, 0.001, 0.03, 0.3, [this.filter('highpass', 4200)]);
+        this.tone(p, 'triangle', 3100, 2600, now + i * 0.09, 0.001, 0.06, 0.05);
+      } break;
+      case 'croak': for (let i = 0; i < 3; i++) {
+        const at = now + i * 0.17, o = this.ctx.createOscillator(), g = this.gain(0), bp = this.filter('bandpass', 520, 3);
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(rng.range(95, 115), at); o.frequency.linearRampToValueAtTime(rng.range(70, 82), at + 0.12);
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.45, at + 0.015);
+        for (let k = 1; k < 6; k++) g.gain.setValueAtTime(k % 2 ? 0.12 : 0.45, at + k * 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+        o.connect(bp).connect(g).connect(p); o.start(at); o.stop(at + 0.16);
+      } break;
+      case 'meow': {
+        const o = this.ctx.createOscillator(), g = this.gain(0), f1 = this.filter('bandpass', 900, 4), f2 = this.filter('bandpass', 2300, 6);
+        const f0 = rng.range(480, 560);
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, now); o.frequency.linearRampToValueAtTime(f0 * 1.55, now + 0.22); o.frequency.exponentialRampToValueAtTime(f0 * 0.8, now + 0.62);
+        f1.frequency.setValueAtTime(700, now); f1.frequency.linearRampToValueAtTime(1300, now + 0.25); f1.frequency.linearRampToValueAtTime(800, now + 0.6);
+        g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.3, now + 0.06); g.gain.setValueAtTime(0.26, now + 0.45); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
+        o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(p); o.start(now); o.stop(now + 0.7);
+        break;
+      }
+      case 'caw': for (let i = 0; i < 2; i++) {
+        const at = now + i * 0.32, o = this.ctx.createOscillator(), g = this.gain(0), bp = this.filter('bandpass', 1300, 2);
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(rng.range(620, 700), at); o.frequency.exponentialRampToValueAtTime(rng.range(430, 480), at + 0.22);
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.32, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.24);
+        o.connect(bp).connect(g).connect(p); o.start(at); o.stop(at + 0.26);
+        this.noiseBurst(p, this.white, at, 0.01, 0.2, 0.06, [this.filter('bandpass', 2400, 3)]);
+      } break;
+      case 'bubble': for (let i = 0; i < 9; i++) {
+        const f = rng.range(240, 620);
+        this.tone(p, 'sine', f, f * rng.range(1.6, 2.4), now + rng.range(0, 0.7), 0.003, rng.range(0.05, 0.09), 0.09);
+      } break;
+      case 'hum': {
+        for (const [f, a] of [[rng.range(300, 340), 0.07], [rng.range(450, 500), 0.04]]) this.tone(p, 'sine', f, f * 1.04, now, 0.12, 0.9, a);
+        this.tone(p, 'sine', rng.range(1800, 2200), rng.range(2600, 3000), now + 0.75, 0.01, 0.12, 0.08); // ending squeak
+        break;
+      }
     }
   }
 

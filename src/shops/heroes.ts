@@ -8,10 +8,12 @@ import { OLLIVANDERS } from './ollivanders';
 import { FLOURISH_BLOTTS } from './flourishBlotts';
 import { WISEACRES } from './wiseacres';
 import { WEASLEY_WHEEZES } from './weasleyWheezes';
+import { MADAM_MALKINS } from './madamMalkins';
 
 export const HERO_PLACEMENTS: Placement[] = [
   { module: OLLIVANDERS, side: 'right', s0: 18.05 }, // flush after the alcove at s = 17
   { module: FLOURISH_BLOTTS, side: 'left', s0: 45.55 - 7.6 }, // flush against Knockturn's mouth
   { module: WISEACRES, side: 'right', s0: 40.0 },
   { module: WEASLEY_WHEEZES, side: 'left', s0: 57.8 },
+  { module: MADAM_MALKINS, side: 'right', s0: 2.8 }, // leaves 2.3 m for a filler after the courtyard
 ];
