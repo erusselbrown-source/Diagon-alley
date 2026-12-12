@@ -16,8 +16,10 @@ export interface SkyState {
   moonColor: THREE.Color;
   sunDir: THREE.Vector3;
   sunColor: THREE.Color;
-  /** 0..1 sun disc/glow visibility (sunset). */
+  /** 0..1 sun disc/glow visibility (day / sunset). */
   sun: number;
+  /** 0..1 moon disc/halo visibility. */
+  moon: number;
   /** 0..1 cloud coverage. */
   cover: number;
   cloudDark: THREE.Color;
@@ -32,24 +34,24 @@ export function createSky(): Sky {
   const state: SkyState = {
     zenith: new THREE.Color(), horizon: new THREE.Color(), glow: new THREE.Color(),
     moonDir: new THREE.Vector3(-0.45, 0.75, 0.3).normalize(), moonColor: new THREE.Color(0.85, 0.9, 1),
-    sunDir: new THREE.Vector3(0.9, 0.12, -0.3).normalize(), sunColor: new THREE.Color(1, 0.6, 0.3), sun: 0,
+    sunDir: new THREE.Vector3(0.9, 0.12, -0.3).normalize(), sunColor: new THREE.Color(1, 0.6, 0.3), sun: 0, moon: 1,
     cover: 0.45, cloudDark: new THREE.Color(), cloudLit: new THREE.Color(), stars: 0.6, flash: 0,
   };
   const u = {
     uTime: { value: 0 }, uZenith: { value: state.zenith }, uHorizon: { value: state.horizon }, uGlow: { value: state.glow },
     uMoon: { value: state.moonDir }, uMoonCol: { value: state.moonColor }, uSun: { value: state.sunDir }, uSunCol: { value: state.sunColor },
-    uSunAmt: { value: 0 }, uCover: { value: 0.45 }, uCloudDark: { value: state.cloudDark }, uCloudLit: { value: state.cloudLit },
+    uSunAmt: { value: 0 }, uMoonAmt: { value: 1 }, uCover: { value: 0.45 }, uCloudDark: { value: state.cloudDark }, uCloudLit: { value: state.cloudLit },
     uStars: { value: 0.6 }, uFlash: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */ `
-      uniform float uTime, uSunAmt, uCover, uStars, uFlash;
+      uniform float uTime, uSunAmt, uMoonAmt, uCover, uStars, uFlash;
       uniform vec3 uZenith, uHorizon, uGlow, uMoon, uMoonCol, uSun, uSunCol, uCloudDark, uCloudLit;
       varying vec3 vDir;
-      float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float h3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.03 + 1.7; a *= 0.5; } return s; }
@@ -78,13 +80,14 @@ export function createSky(): Sky {
         col += vec3(0.85, 0.9, 1.0) * st * uStars * smoothstep(0.05, 0.35, y);
         // moon
         float m = max(dot(d, uMoon), 0.0);
-        col += uMoonCol * pow(m, 80.0) * 0.45 + uMoonCol * pow(m, 8.0) * 0.06;
-        col += uMoonCol * smoothstep(0.99925, 0.9996, m) * 3.0;
+        col += (uMoonCol * pow(m, 80.0) * 0.45 + uMoonCol * pow(m, 8.0) * 0.06 + uMoonCol * smoothstep(0.99925, 0.9996, m) * 3.0) * uMoonAmt;
         // low sun
         float s = max(dot(d, uSun), 0.0);
-        col += uSunCol * (pow(s, 6.0) * 0.5 + pow(s, 60.0) * 1.2 + smoothstep(0.9993, 0.9997, s) * 6.0) * uSunAmt;
+        col += uSunCol * (pow(s, 6.0) * 0.5 + pow(s, 60.0) * 1.2 + smoothstep(0.9993, 0.9997, s) * 8.0) * uSunAmt;
+        // daytime aerial perspective: paler, warmer toward the sun and the horizon
+        col = mix(col, uGlow, pow(s, 3.0) * 0.35 * uSunAmt * (1.0 - yc));
         // two cloud layers
-        vec3 L = normalize(mix(uMoon, uSun, uSunAmt));
+        vec3 L = normalize(mix(uMoon, uSun, clamp(uSunAmt, 0.0, 1.0)) + vec3(0.0, 1e-3, 0.0));
         vec2 c1 = cloudLayer(d, 1.0, 0.55, vec2(uTime * 0.006, uTime * 0.003), L);
         vec2 c2 = cloudLayer(d, 1.0, 1.4, vec2(uTime * 0.014, -uTime * 0.004) + 13.0, L);
         float horizonFade = smoothstep(-0.02, 0.18, y);
@@ -97,7 +100,9 @@ export function createSky(): Sky {
           col = mix(col, cc, c.x * horizonFade * (i == 0 ? 0.9 : 0.6));
         }
         col += vec3(0.25, 0.28, 0.4) * uFlash * 0.25;
-        gl_FragColor = vec4(col, 1.0);
+        // dither: ±½ LSB breaks up banding in the long, smooth gradients
+        col += (h2(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * (1.0 / 255.0) * (0.05 + col);
+        gl_FragColor = vec4(max(col, 0.0), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -112,6 +117,7 @@ export function createSky(): Sky {
     update(_dt, t) {
       u.uTime.value = t;
       u.uSunAmt.value = state.sun;
+      u.uMoonAmt.value = state.moon;
       u.uCover.value = state.cover;
       u.uStars.value = state.stars;
       u.uFlash.value = state.flash;

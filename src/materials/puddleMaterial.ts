@@ -18,15 +18,19 @@ export interface PuddleMaterial {
   setRain(intensity: number): void;
 }
 
+/** Street wetness shared by every puddle (0 = dry day: only damp stains, 1 = storm: brimming mirrors). */
+const wetness = { value: 0.55 };
+export function setPuddleWetness(w: number): void { wetness.value = w; }
+
 export function createPuddleMaterial(): PuddleMaterial {
-  const uniforms = { uTime: { value: 0 }, uRain: { value: 1 } };
+  const uniforms = { uTime: { value: 0 }, uRain: { value: 1 }, uWet: wetness };
   const material = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0.035, 0.038, 0.045),
     roughness: 0.03,
     metalness: 0,
     transparent: true,
     depthWrite: false,
-    envMapIntensity: 3.0,
+    envMapIntensity: 2.0,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -48,6 +52,7 @@ export function createPuddleMaterial(): PuddleMaterial {
       .replace('#include <common>', `#include <common>
         uniform float uTime;
         uniform float uRain;
+        uniform float uWet;
         varying float vShape;
         varying vec2 vPuddleUv;
         varying vec3 vPuddleWorld;
@@ -88,13 +93,18 @@ export function createPuddleMaterial(): PuddleMaterial {
           return sum;
         }`)
       .replace('void main() {', 'void main() {\n  float pMask = puddleMask();')
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  diffuseColor.a *= pMask * 0.8;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.45, 0.02, smoothstep(0.05, 0.6, pMask));')
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  diffuseColor.a *= pMask * 0.8 * mix(0.3, 1.0, smoothstep(0.05, 0.5, uWet));')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.45, mix(0.3, 0.06, smoothstep(0.1, 0.6, uWet)), smoothstep(0.05, 0.6, pMask));')
+      // Direct (punctual) lights see a rougher surface than the mirror IBL: a point light on a 0.02-rough
+      // mirror is a sub-pixel HDR spike that bloom smears into a glowing blob. Real lamp reflections in
+      // the puddles come from the environment map and the lamp glass/mantle meshes instead.
+      .replace('#include <lights_fragment_begin>', 'float pRough = material.roughness;\n  material.roughness = max(material.roughness, 0.3);\n#include <lights_fragment_begin>')
+      .replace('#include <lights_fragment_maps>', 'material.roughness = pRough;\n#include <lights_fragment_maps>')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec2 rp = rainRipples(vPuddleWorld.xz, uTime) * 0.35 * uRain;
         normal = normalize(normal + (viewMatrix * vec4(rp.x, 0.0, rp.y, 0.0)).xyz);`);
   };
-  material.customProgramCacheKey = () => 'puddle-v1';
+  material.customProgramCacheKey = () => 'puddle-v3';
   return {
     material,
     update(elapsed) { uniforms.uTime.value = elapsed; },

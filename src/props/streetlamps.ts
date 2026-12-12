@@ -172,11 +172,13 @@ export function buildStreetlamps(kit: Kit, layout: StreetLayout): Streetlamps {
     intensity: () => 10 * (flicker[i] * level * lit[i] + 1.6 * flash[i]),
   }));
   const c = new THREE.Color(), tmpC = new THREE.Color();
+  const daySky = new THREE.Color(0.55, 0.66, 0.8);
+  let day = 0;
 
   return {
     group, sources, mantles, sites,
     posts,
-    setLevel(l) { level = l; },
+    setLevel(l) { level = l; day = THREE.MathUtils.clamp((0.6 - l) / 0.5, 0, 1) * 0.9; },
     isLit: (i) => litTarget[i] > 0.5,
     toggle(i) {
       litTarget[i] = litTarget[i] > 0.5 ? 0 : 1;
@@ -206,6 +208,9 @@ export function buildStreetlamps(kit: Kit, layout: StreetLayout): Streetlamps {
         const [a, b, sp] = phases[i];
         // gas mantle: gentle breathing + quick jitter + rare sputter
         let f = 0.9 + 0.06 * Math.sin(t * 2.3 * sp + a) + 0.04 * Math.sin(t * 13.7 * sp + b);
+        // magical twinkle: brief, soft sparkles riding on the gas flame
+        const tw = Math.max(0, Math.sin(t * 5.3 * sp + b * 1.7));
+        f += 0.07 * tw ** 12;
         const sput = Math.sin(t * 0.31 + a) > 0.985 ? 0.55 + 0.45 * Math.abs(Math.sin(t * 40 + b)) : 1;
         f *= sput;
         flicker[i] = f;
@@ -213,7 +218,8 @@ export function buildStreetlamps(kit: Kit, layout: StreetLayout): Streetlamps {
         flash[i] *= kFlash;
         const k = f * level * lit[i], fl = flash[i];
         mantle.setColorAt(i, c.copy(amber).multiplyScalar(5.5 * k).addScalar(0.4 * k + 0.05).add(tmpC.copy(white).multiplyScalar(6 * fl)));
-        glass.setColorAt(i, c.copy(amber).multiplyScalar(1.15 * k + 0.08).add(tmpC.copy(white).multiplyScalar(1.2 * fl)));
+        // by day the panes read as clear glass catching the sky rather than dark, unlit lanterns
+        glass.setColorAt(i, c.copy(amber).multiplyScalar(1.15 * k + 0.08).add(tmpC.copy(daySky).multiplyScalar(day)).add(tmpC.copy(white).multiplyScalar(1.2 * fl)));
         cones.setColorAt(i, c.copy(amber).multiplyScalar(1.0 * k).add(tmpC.copy(white).multiplyScalar(0.9 * fl)));
       }
       mantle.instanceColor!.needsUpdate = glass.instanceColor!.needsUpdate = cones.instanceColor!.needsUpdate = true;
