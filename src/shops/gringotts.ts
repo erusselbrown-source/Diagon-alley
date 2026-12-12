@@ -20,7 +20,7 @@ import { GeometryBucket, PROFILES, buildWall, chamferBox, extrudeProfile, letter
 import { STREET, createFrame } from '../architecture/street';
 import { createFlame } from '../fx/flame';
 import { buildDragon } from './gringottsDragon';
-import { acanthusGeometry, flutedShaft, reliefMaterial, voluteGeometry, weatheredMarble } from './gringottsParts';
+import { acanthusGeometry, flutedShaft, reliefMaterial, voluteGeometry, weatheredMarble, carraraMarble } from './gringottsParts';
 import { goblinMaterial, guardGeometry } from './gringottsGoblin';
 import { buildGringottsInterior } from './interiors/gringottsInterior';
 import type { ShopModule } from './index';
@@ -70,8 +70,8 @@ export const GRINGOTTS: ShopModule = {
     const M = kit.mats;
     const site = STREET.gringottsSite();
     const inv = site.matrix.clone().invert();
-    const marble = M.memo('gringotts-weathered-marble', () => weatheredMarble(M.get('marble'), site.position.y)) as THREE.MeshStandardMaterial;
-    const marbleJ = M.jitter('marble');
+    const marble = M.memo('gringotts-weathered-marble', () => weatheredMarble(carraraMarble(kit), site.position.y)) as THREE.MeshStandardMaterial;
+    const marbleJ = M.jitter('marble', carraraMarble(kit));
     const brass = M.get('brass');
     const bronze = M.tinted('brass', 0xb07850, 'bronze');
     const copper = M.get('copper');
@@ -132,8 +132,8 @@ export const GRINGOTTS: ShopModule = {
     const shaft = flutedShaft(COL_R, COL_SHAFT);
     const baseG = new THREE.LatheGeometry([[0, 0], [COL_R * 1.32, 0], [COL_R * 1.32, 0.05], [COL_R * 1.38, 0.1], [COL_R * 1.32, 0.17], [COL_R * 1.14, 0.22], [COL_R * 1.12, 0.3], [COL_R * 1.2, 0.34], [COL_R * 1.16, 0.38], [COL_R * 1.04, 0.42], [COL_R, 0.46], [0, 0.46]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
     const bell = new THREE.LatheGeometry([[0, 0], [COL_R * 0.88, 0], [COL_R * 0.92, 0.08], [COL_R * 1.0, 0.45], [COL_R * 1.2, 0.8], [COL_R * 1.32, 0.9], [0, 0.9]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
-    kit.instances.define('acanthus', acanthusGeometry(0.3, 0.5), M.jitter('marble'));
-    kit.instances.define('volute', voluteGeometry(), M.jitter('marble'));
+    kit.instances.define('acanthus', acanthusGeometry(0.3, 0.5), marbleJ);
+    kit.instances.define('volute', voluteGeometry(), marbleJ);
     for (let i = 0; i < COL_N; i++) {
       const col = new THREE.Group();
       col.position.set(-COL_SPACING * (COL_N - 1) / 2 + i * COL_SPACING, STYLO_Y, COL_Z);

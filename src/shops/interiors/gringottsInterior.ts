@@ -30,7 +30,7 @@ import { GeometryBucket, PROFILES, extrudeProfile, letteringMaterial, mergeStati
 import type { SeededRandom } from '../../core/random';
 import { createMist } from '../../fx/mist';
 import { LocalInstances, type Circle, type Interactable, type LocalLight, type Rect, type ShopInterior } from '../interior';
-import { acanthusGeometry, flutedShaft, reliefMaterial } from '../gringottsParts';
+import { acanthusGeometry, carraraMarble, flutedShaft, reliefMaterial } from '../gringottsParts';
 import { GoblinCrowd, goblinMaterial } from '../gringottsGoblin';
 import { aisleRunner, bannerTexture, hallFloor, ledgerTexture, plaqueTexture, rockMaps } from '../gringottsTextures';
 
@@ -229,10 +229,10 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
     m.name = `gi-${key}`;
     return m;
   }) as THREE.MeshStandardMaterial;
-  const marbleLib = M.get('marble');
+  const marbleLib = carraraMarble(kit);
   const marble = warm(marbleLib, 'marble', 0xffe0b0, 0.1);         // columns, trims, props
   const shell = warm(marbleLib, 'shell', 0xffd9a8, 0.12);          // walls & ceiling (these alone cast shadows)
-  const jade = warm(M.tinted('marble', 0x3f9a74, 'jade'), 'jade', 0x2a7a58, 0.12);
+  const jade = warm(M.memo('gi-jade-base', () => { const m = marbleLib.clone(); m.color.set(0x3f9a74); return m; }) as THREE.MeshStandardMaterial, 'jade', 0x2a7a58, 0.12);
   const gilt = M.memo('gi-gilt', () => new THREE.MeshStandardMaterial({ name: 'gi-gilt', color: 0xe8b84e, metalness: 1, roughness: 0.26, emissive: 0x7a5414, emissiveIntensity: 0.45 })) as THREE.MeshStandardMaterial;
   const gold = M.memo('gi-gold', () => new THREE.MeshStandardMaterial({ name: 'gi-gold', color: 0xffc840, metalness: 1, roughness: 0.2, emissive: 0x8a5a00, emissiveIntensity: 0.7 })) as THREE.MeshStandardMaterial;
   const brass = warm(M.get('brass'), 'brass', 0x6a4a18, 0.25);
@@ -242,11 +242,11 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
   const ink = M.memo('gi-ink', () => new THREE.MeshStandardMaterial({ name: 'gi-ink', color: 0x101018, roughness: 0.15, metalness: 0.2 }));
   const iron = M.get('iron');
   const steel = warm(M.tinted('iron', 0xb8bcc6, 'steel'), 'steel', 0x202428, 0.15);
-  const flame = M.glow(0xffc36a, 3.2);
+  const flame = M.glow(0xffc36a, 2.4);
   const globe = M.glow(0xffdcaa, 1.8);
   const amber = M.memo('gi-amber', () => new THREE.MeshStandardMaterial({ name: 'gi-amber', color: 0x2a1404, emissive: 0xffb35a, emissiveIntensity: 1.05, roughness: 0.3 }));
   const shade = M.glow(0x40e08e, 0.9);
-  const crystal = M.memo('gi-crystal', () => new THREE.MeshStandardMaterial({ name: 'gi-crystal', color: 0xfff6e8, roughness: 0.04, metalness: 0.1, emissive: 0xffe6c0, emissiveIntensity: 0.9, envMapIntensity: 3 }));
+  const crystal = M.memo('gi-crystal', () => new THREE.MeshStandardMaterial({ name: 'gi-crystal', color: 0xfff6e8, roughness: 0.04, metalness: 0.1, emissive: 0xffe6c0, emissiveIntensity: 0.5, envMapIntensity: 2 }));
   const floorMaps = hallFloor();
   const floorMat = new THREE.MeshStandardMaterial({ name: 'gi-floor', map: floorMaps.map, roughnessMap: floorMaps.orm, metalnessMap: floorMaps.orm, roughness: 1, metalness: 1, envMapIntensity: 1.6, emissive: 0xffe2b8, emissiveIntensity: 0.06 });
   floorMat.emissiveMap = floorMaps.map;
@@ -745,7 +745,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
       inst.put('gem', 1.4 + rng.range(-0.12, 0.12), FY + 1.39 + rng.range(0, 0.03), DESK_Z + 0.24 + rng.range(-0.07, 0.07), { x: s, y: s * 1.2, z: s }, rng.pick([0xe0103a, 0x10c060, 0x2050ff, 0xa040e0, 0xffc020]), [rng.range(0, 3), rng.range(0, 3), 0]);
     }
     blockers.push({ x0: -DX - 0.3, x1: DX + 0.3, z0: HZ1, z1: DESK_Z + 1.02 });
-    lights.push({ position: V3(0, FY + 3.4, DESK_Z + 0.6), color: C(0xffd08a), distance: 7, decay: 1.6, intensity: () => 10 * hallOn });
+    lights.push({ position: V3(0, FY + 3.4, DESK_Z + 0.6), color: C(0xffd08a), distance: 7, decay: 1.6, intensity: () => 7 * hallOn });
   }
 
   // ---- Chandeliers --------------------------------------------------------------------
@@ -781,7 +781,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
       inst.put('crystal', Math.cos(a) * r, cyBody - 0.35 - (i % 3) * 0.1, z + Math.sin(a) * r, { x: 0.05, y: 0.22, z: 0.05 }, 0xffffff, [0, a, 0]);
     }
     inst.put('bead', 0, cyBody - 0.9, z, { x: 0.16, y: 0.16, z: 0.16 });
-    lights.push({ position: V3(0, cyBody + 0.2, z), color: C(0xffcf8a), distance: 10, decay: 1.5, intensity: () => (22 + 40 * chandLights[ci]) * hallOn });
+    lights.push({ position: V3(0, cyBody + 0.2, z), color: C(0xffcf8a), distance: 10, decay: 1.5, intensity: () => (13 + 30 * chandLights[ci]) * hallOn });
     // invisible hit volume for the wand
     const p = proxy(hall, new THREE.CylinderGeometry(1.3, 0.6, 1.6, 12), new THREE.Matrix4().makeTranslation(0, cyBody + 0.3, z));
     interactables.push({
@@ -1192,7 +1192,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
     setBolts(0);
     // behind it: a small vault heaped with gold (seen when open)
     const vb2 = new GeometryBucket();
-    const vin = M.memo('gi-vault-in', () => { const m = (M.get('marble') as THREE.MeshStandardMaterial).clone(); m.side = THREE.BackSide; m.color.set(0xb89868); m.emissive = new THREE.Color(0xffb040); m.emissiveIntensity = 0.35; m.emissiveMap = m.map; m.name = 'gi-vault-in'; return m; });
+    const vin = M.memo('gi-vault-in', () => { const m = marbleLib.clone(); m.side = THREE.BackSide; m.color.set(0xb89868); m.emissive = new THREE.Color(0xffb040); m.emissiveIntensity = 0.35; m.emissiveMap = m.map; m.name = 'gi-vault-in'; return m; });
     vb2.add(vin, new THREE.BoxGeometry(2.6, 2.8, 3.0), new THREE.Matrix4().makeTranslation(0, 0.0, -1.6));
     vb2.add(gold, new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.0, 0.55, 0.9), new THREE.Matrix4().makeTranslation(0.1, -1.4, -2.2));
     vb2.add(gold, new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.6, 0.4, 0.6), new THREE.Matrix4().makeTranslation(-0.8, -1.4, -1.3));

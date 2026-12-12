@@ -248,3 +248,79 @@ export function weatheredMarble(base: THREE.MeshStandardMaterial, groundY: numbe
   m.customProgramCacheKey = () => 'gringotts-weathered-marble';
   return m;
 }
+
+/**
+ * Polished Carrara for the whole bank: a soft grey-white ground with gentle
+ * clouding, fine wispy blue-grey veins that fade in and out, and hairline
+ * cross-veins. Tileable (periodic noise, integer line directions) at the
+ * library marble's 1 m world size, so it drops into the same UVs. Albedo
+ * tops out around 0.75 linear so sunlit faces stay clear of clipping.
+ */
+export function carraraMap(seed = 'gringotts-carrara'): THREE.DataTexture {
+  const S = 1024;
+  const rng = new SeededRandom(seed);
+  const tables = Array.from({ length: 6 }, () => { const t = new Float32Array(64 * 64); for (let i = 0; i < t.length; i++) t[i] = rng.next(); return t; });
+  // periodic value noise: period `p` cells across the tile (p ≤ 64)
+  const vn = (t: Float32Array, x: number, y: number, p: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const i0 = ((xi % p) + p) % p, j0 = ((yi % p) + p) % p, i1 = (i0 + 1) % p, j1 = (j0 + 1) % p;
+    const a = t[j0 * 64 + i0], b = t[j0 * 64 + i1], c = t[j1 * 64 + i0], d = t[j1 * 64 + i1];
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  const fbm = (t: Float32Array, u: number, v: number, f: number, oct: number) => {
+    let s = 0, amp = 0.5, n = 0;
+    for (let k = 0; k < oct; k++, f *= 2, amp *= 0.5) { s += amp * vn(t, u * f, v * f, f); n += amp; }
+    return s / n;
+  };
+  const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const data = new Uint8ClampedArray(S * S * 4);
+  const TAU = Math.PI * 2;
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const w1 = fbm(tables[0], u, v, 2, 3) - 0.5, w2 = fbm(tables[1], u, v, 2, 3) - 0.5;
+      const cloud = fbm(tables[2], u + 0.2 * w1, v + 0.2 * w2, 4, 4);
+      // main wispy veins: diagonal drift (2, 1), warped, with breaks
+      const pa = 2 * u + v + 1.1 * (fbm(tables[3], u + 0.35 * w2, v + 0.35 * w1, 3, 4) - 0.5);
+      const da = Math.abs(Math.sin(pa * TAU * 1.0));
+      const strA = sm(0.42, 0.72, fbm(tables[4], u, v, 3, 3));
+      const veinA = Math.exp(-(da * da) / 0.0016) * strA;
+      const haloA = Math.exp(-(da * da) / 0.03) * strA;
+      // hairline cross-veins: (-1, 3), fainter and patchier
+      const pb = -u + 3 * v + 0.8 * (fbm(tables[5], u - 0.3 * w1, v + 0.3 * w2, 4, 4) - 0.5);
+      const db = Math.abs(Math.sin(pb * TAU));
+      const strB = sm(0.5, 0.8, fbm(tables[2], v + 0.37, u + 0.11, 3, 3));
+      const veinB = Math.exp(-(db * db) / 0.0005) * strB;
+      // grain: tiny crystalline sparkle
+      const grain = vn(tables[5], u * 256, v * 256, 256) - 0.5;
+      let r = 0.885, g = 0.878, b = 0.862;                          // sRGB ≈ 0.75 linear
+      const cl = Math.min(1, Math.max(0, (0.56 - cloud) * 1.8));    // grey clouding
+      r -= 0.045 * cl; g -= 0.043 * cl; b -= 0.035 * cl;
+      const k = Math.min(0.42, haloA * 0.07 + veinA * 0.26 + veinB * 0.16);
+      r += (0.6 - r) * k; g += (0.62 - g) * k; b += (0.66 - b) * k;
+      r += grain * 0.012; g += grain * 0.012; b += grain * 0.012;
+      const j = (y * S + x) * 4;
+      data[j] = r * 255; data[j + 1] = g * 255; data[j + 2] = b * 255; data[j + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data as Uint8ClampedArray<ArrayBuffer>, S, S);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
+
+/** The library marble (polish, clearcoat, ORM) wearing the Carrara albedo; normal relief softened to match. */
+export function carraraMarble(kit: Kit): THREE.MeshStandardMaterial {
+  return kit.mats.memo('gringotts-carrara', () => {
+    const m = kit.mats.get('marble').clone();
+    m.map = carraraMap();
+    m.color.set(0xffffff);
+    m.normalScale = new THREE.Vector2(0.35, 0.35);
+    m.name = 'gringotts-carrara';
+    return m;
+  }) as THREE.MeshStandardMaterial;
+}
