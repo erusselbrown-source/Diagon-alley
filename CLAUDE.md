@@ -38,8 +38,8 @@ Vite + TypeScript + Three.js. `npm run dev` to run, `npm run typecheck` before c
 
 - `core/lighting.ts` owns all scene lighting: moon/sun key `DirectionalLight` (shadow camera follows the view, texel-snapped), hemisphere bounce, a lightning light aimed at Gringotts, and the `LightPool`.
 - **Point lights go through the pool.** It keeps a fixed 14 `PointLight`s (no shader recompiles) and assigns them to the nearest/in-frustum `LightSource`s with fades. Publish a `LightSource` (lamps do) or add a plain `PointLight` — `adoptPointLights` hides it and drives it through the pool. Never add always-on point lights outside it.
-- Presets (`PRESETS`: Misty Blue Hour default, Golden Autumn Sunset, Midnight Storm) cross-fade sky, key, fog, exposure, bloom, lamp level, street wetness, rain and lightning. Add atmosphere state there, not ad hoc.
-- Post: `RenderPass → NaN scrub → UnrealBloomPass (threshold ≈ 1 in HDR, so only emitters bloom) → film pass (vignette, grain, chromatic aberration) → OutputPass`. Keep marble/plaster albedo below the bloom threshold.
+- Presets (`PRESETS`: Sunny Shopping Day default, Misty Blue Hour, Golden Autumn Sunset, Midnight Storm) cross-fade sky, key, fog, exposure, bloom, lamp level, street wetness, rain and lightning. Add atmosphere state there, not ad hoc.
+- Post: `ScenePass (MSAA, NaN/firefly clamp) → UnrealBloomPass (threshold ≈ 1 in HDR, so only emitters bloom) → GlowShaftsPass (highlight glow + screen-space sun shafts) → film pass (storybook grade, warm vignette, grain, dither) → OutputPass`. Keep marble/plaster albedo below the bloom threshold.
 
 ### Exploration, wand & audio
 

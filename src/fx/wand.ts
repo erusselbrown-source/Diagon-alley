@@ -396,7 +396,7 @@ export function createWand(opts: { wood: THREE.Material; targets: WandTarget[]; 
         vm.group.quaternion.copy(VM_ROT).multiply(qFlick.setFromAxisAngle(X_AXIS, flick * 0.45));
         glowBoost *= Math.exp(-dt * 3);
         const glowMat = vm.glow.material as THREE.ShaderMaterial;
-        glowMat.uniforms.uI.value = 0.35 + 0.08 * Math.sin(t * 3.3) + 2.2 * glowBoost;
+        glowMat.uniforms.uI.value = 0.1 + 0.03 * Math.sin(t * 3.3) + 2.2 * glowBoost;
         vm.glow.quaternion.copy(camera.quaternion).premultiply(vm.glow.parent!.getWorldQuaternion(new THREE.Quaternion()).invert());
       }
     },
