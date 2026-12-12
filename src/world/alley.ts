@@ -169,7 +169,8 @@ export async function buildAlley(ctx: AlleyContext): Promise<AlleyWorld> {
 
   const exploration = installExploration({
     renderer, scene, camera: ctx.camera, orbit: ctx.controls, layout: STREET, archway, kit, lamps,
-    footprints: clutter.footprints, lighting, shops: shops.names, interiors: shops.interiors,
+    footprints: clutter.footprints, lighting, shops: shops.names,
+    interiors: [...shops.interiors, ...(bank.interior ? [{ name: GRINGOTTS.name, interior: bank.interior, matrix: STREET.gringottsSite().matrix.clone() }] : [])],
   });
   const folder = gui.addFolder('Alley');
   folder.add({ toggleArch: () => archway.trigger() }, 'toggleArch').name('open / close archway');

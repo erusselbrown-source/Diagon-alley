@@ -15,12 +15,14 @@
  * lanes' inner edges.
  */
 import * as THREE from 'three';
-import { GeometryBucket, PROFILES, buildWall, chamferBox, extrudeProfile, letteringMaterial, mergeStatic, scaleUVs, type Animator, type Kit } from '../architecture/kit';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GeometryBucket, PROFILES, buildWall, chamferBox, extrudeProfile, letteringMaterial, mergeStatic, scaleUVs, type Animator, type WallOpening } from '../architecture/kit';
 import { STREET, createFrame } from '../architecture/street';
-import { heightToNormal } from '../materials/texgen';
-import { SeededRandom } from '../core/random';
 import { createFlame } from '../fx/flame';
 import { buildDragon } from './gringottsDragon';
+import { acanthusGeometry, flutedShaft, reliefMaterial, voluteGeometry, weatheredMarble } from './gringottsParts';
+import { goblinMaterial, guardGeometry } from './gringottsGoblin';
+import { buildGringottsInterior } from './interiors/gringottsInterior';
 import type { ShopModule } from './index';
 
 // ---- Dimensions (metres) -----------------------------------------------------
@@ -39,146 +41,9 @@ const PED_H = 2.5, PED_HALF = 5.3;
 const ATTIC_TOP = ENT_TOP + 0.95;
 /** Lean (degrees) of each column — the iconic crooked silhouette. */
 const COLUMN_LEAN = [-3.1, 0.6, 2.6, -1.2, 3.6, -2.2];
+/** The apse that houses the long banking hall: half-width and back wall (centre line). */
+const APSE_HALF = 7.5, APSE_BACK = -36.2;
 
-/** Fluted shaft with entasis: 24 concave flutes with sharp arrises, fading at the ends. */
-function flutedShaft(r0: number, h: number): THREE.BufferGeometry {
-  const RS = 96, HS = 16;
-  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  for (let j = 0; j <= HS; j++) {
-    const t = j / HS, y = t * h;
-    const R = r0 * (1 - 0.12 * Math.pow(t, 1.5)) * (1 + 0.02 * Math.sin(t * Math.PI));
-    const fade = Math.min(1, t / 0.04, (1 - t) / 0.04);
-    for (let i = 0; i <= RS; i++) {
-      const a = (i / RS) * Math.PI * 2;
-      const d = Math.pow(Math.abs(Math.sin(a * 12)), 0.7);
-      const r = R * (1 - 0.055 * d * fade);
-      pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
-      uv.push(((i / RS) * (2 * Math.PI * r0)) / 3.2, y / 3.2);
-    }
-  }
-  for (let j = 0; j < HS; j++) for (let i = 0; i < RS; i++) {
-    const a = j * (RS + 1) + i, b = a + 1, c = a + RS + 1, d = c + 1;
-    idx.push(a, c, b, b, c, d);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** A bent acanthus leaf with lobed edges, curling outward at the tip. */
-function acanthusGeometry(w: number, h: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(-w * 0.18, 0);
-  const lobes = 4;
-  for (let i = 0; i <= lobes; i++) {
-    const t = i / lobes, y = t * h * 0.9;
-    const ww = w * 0.5 * Math.sin(Math.PI * (0.15 + 0.7 * t));
-    s.lineTo(-ww, y);
-    s.lineTo(-ww * 0.65, y + h * 0.08);
-  }
-  s.lineTo(0, h);
-  for (let i = lobes; i >= 0; i--) {
-    const t = i / lobes, y = t * h * 0.9;
-    const ww = w * 0.5 * Math.sin(Math.PI * (0.15 + 0.7 * t));
-    s.lineTo(ww * 0.65, y + h * 0.08);
-    s.lineTo(ww, y);
-  }
-  s.lineTo(w * 0.18, 0);
-  const g = new THREE.ShapeGeometry(s, 3);
-  const p = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) / h, x = p.getX(i) / w;
-    // bow outward, curl the tip forward and down, cup the blade
-    p.setZ(i, 0.16 * h * y * y + 0.05 * h * Math.max(0, y - 0.8) * 8 - 0.04 * h * x * x * 4);
-    if (y > 0.85) p.setY(i, p.getY(i) - (y - 0.85) * h * 0.9);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-function voluteGeometry(): THREE.BufferGeometry {
-  const pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * Math.PI * 3.2, r = 0.11 * (1 - 0.75 * t); pts.push(new THREE.Vector3(0, Math.sin(a) * r, Math.cos(a) * r)); }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.024, 6, false);
-}
-
-/** Bronze relief door panel textures: height drawn on canvas → normal map via Sobel. */
-function bronzeReliefMaterial(kit: Kit): THREE.MeshStandardMaterial {
-  return kit.mats.memo('gringotts-bronze-relief', () => {
-    const S = 1024, ASPECT = 6.15 / 1.75; // panel is ~3.5× taller than wide
-    const c = document.createElement('canvas'); c.width = c.height = S;
-    const g = c.getContext('2d')!;
-    const lv = (v: number) => `rgb(${v},${v},${v})`;
-    g.fillStyle = lv(70); g.fillRect(0, 0, S, S);
-    // stiles and rails
-    g.fillStyle = lv(200); g.fillRect(0, 0, S, S);
-    g.fillStyle = lv(70);
-    const panels = 4, mx = S * 0.13, gap = S * 0.035, ph = (S - mx * 0.6 - gap * (panels + 1)) / panels;
-    const rng = new SeededRandom('relief');
-    for (let k = 0; k < panels; k++) {
-      const y0 = mx * 0.3 + gap + k * (ph + gap);
-      g.fillStyle = lv(70); g.fillRect(mx, y0, S - 2 * mx, ph);
-      // raised moulded border inside the panel
-      g.strokeStyle = lv(170); g.lineWidth = S * 0.018; g.strokeRect(mx + S * 0.03, y0 + S * 0.01, S - 2 * mx - S * 0.06, ph - S * 0.02);
-      g.save();
-      g.translate(S / 2, y0 + ph / 2);
-      g.scale(1, 1 / ASPECT); // draw round motifs in true proportion
-      const R = (S - 2 * mx) * 0.32;
-      if (k % 2 === 0) {
-        // rosette roundel
-        g.fillStyle = lv(150); g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
-        g.fillStyle = lv(95); g.beginPath(); g.arc(0, 0, R * 0.86, 0, Math.PI * 2); g.fill();
-        for (let i = 0; i < 12; i++) {
-          g.save(); g.rotate((i / 12) * Math.PI * 2);
-          g.fillStyle = lv(210); g.beginPath(); g.ellipse(0, -R * 0.45, R * 0.13, R * 0.38, 0, 0, Math.PI * 2); g.fill();
-          g.restore();
-        }
-        g.fillStyle = lv(240); g.beginPath(); g.arc(0, 0, R * 0.16, 0, Math.PI * 2); g.fill();
-      } else {
-        // lozenge with interlaced rings and bosses
-        g.fillStyle = lv(140);
-        g.beginPath(); g.moveTo(0, -R * 1.5); g.lineTo(R * 1.05, 0); g.lineTo(0, R * 1.5); g.lineTo(-R * 1.05, 0); g.closePath(); g.fill();
-        g.strokeStyle = lv(215); g.lineWidth = R * 0.09;
-        for (const [x, y] of [[0, -R * 0.55], [0, R * 0.55], [-R * 0.42, 0], [R * 0.42, 0]]) { g.beginPath(); g.arc(x, y, R * 0.38, 0, Math.PI * 2); g.stroke(); }
-        g.fillStyle = lv(245);
-        for (const [x, y] of [[0, -R * 1.25], [0, R * 1.25], [-R * 0.85, 0], [R * 0.85, 0], [0, 0]]) { g.beginPath(); g.arc(x, y, R * 0.09, 0, Math.PI * 2); g.fill(); }
-      }
-      g.restore();
-    }
-    // hand-chased texture
-    for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${rng.chance(0.5) ? '255,255,255' : '0,0,0'},0.04)`; g.fillRect(rng.range(0, S), rng.range(0, S), 2, 2); }
-    // soften into bevels
-    const blur = document.createElement('canvas'); blur.width = blur.height = S;
-    const bg = blur.getContext('2d')!; bg.filter = 'blur(3px)'; bg.drawImage(c, 0, 0);
-    const px = bg.getImageData(0, 0, S, S).data;
-    const h = new Float32Array(S * S);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) h[(S - 1 - y) * S + x] = px[(y * S + x) * 4] / 255; // v-up
-    const normal = heightToNormal(h, S, 0.02 / 1.75);
-    const albedo = new Uint8ClampedArray(S * S * 4), orm = new Uint8ClampedArray(S * S * 4);
-    for (let i = 0; i < S * S; i++) {
-      const v = h[i];
-      const polish = Math.min(1, Math.max(0, (v - 0.55) * 2.5));
-      const patina = Math.min(1, Math.max(0, (0.45 - v) * 3));
-      const r = 0.42 + 0.38 * polish - 0.18 * patina, gg = 0.26 + 0.24 * polish - 0.06 * patina, b = 0.14 + 0.12 * polish + 0.02 * patina;
-      albedo.set([r * 255, gg * 255, b * 255, 255], i * 4);
-      orm.set([255 * (0.6 + 0.4 * v), 255 * (0.55 - 0.35 * polish + 0.2 * patina), 255 * (1 - 0.4 * patina), 255], i * 4);
-    }
-    const tex = (d: Uint8ClampedArray, srgb: boolean) => {
-      const t = new THREE.DataTexture(d as Uint8ClampedArray<ArrayBuffer>, S, S);
-      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-      t.anisotropy = 8; t.needsUpdate = true;
-      return t;
-    };
-    const ormT = tex(orm, false);
-    const m = new THREE.MeshStandardMaterial({ map: tex(albedo, true), normalMap: tex(normal, false), roughnessMap: ormT, metalnessMap: ormT, aoMap: ormT, metalness: 1, roughness: 1 });
-    m.name = 'bronze-relief';
-    return m;
-  }) as THREE.MeshStandardMaterial;
-}
 
 /** Inner-edge points of the two branch lanes, in Gringotts-local space. */
 function laneEdges(inv: THREE.Matrix4): { left: THREE.Vector3[]; right: THREE.Vector3[] } {
@@ -205,11 +70,12 @@ export const GRINGOTTS: ShopModule = {
     const M = kit.mats;
     const site = STREET.gringottsSite();
     const inv = site.matrix.clone().invert();
-    const marble = M.get('marble');
+    const marble = M.memo('gringotts-weathered-marble', () => weatheredMarble(M.get('marble'), site.position.y)) as THREE.MeshStandardMaterial;
     const marbleJ = M.jitter('marble');
     const brass = M.get('brass');
     const bronze = M.tinted('brass', 0xb07850, 'bronze');
     const copper = M.get('copper');
+    const gilt0 = M.memo('gilt', () => { const m = brass.clone(); m.color.setRGB(1.25, 1.05, 0.7); return m; });
     const group = new THREE.Group();
     group.name = 'gringotts';
     const animators: Animator[] = [];
@@ -302,6 +168,22 @@ export const GRINGOTTS: ShopModule = {
       new THREE.Matrix4().makeTranslation(-PORTICO_HALF - 0.4, cornY, COL_Z + 0.53));
     kit.instances.define('dentil', chamferBox(0.11, 0.15, 0.14, 0.012, ws), marbleJ);
     for (let x = -PORTICO_HALF - 0.3; x <= PORTICO_HALF + 0.3; x += 0.2) kit.instances.put('dentil', group, { x, y: cornY + 0.08, z: COL_Z + 0.68 }, null, { x: 1, y: 1, z: 1 });
+    // modillion brackets under the cornice soffit, egg-and-dart on the architrave, guttae
+    kit.instances.define('modillion', (() => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0); sh.lineTo(0.2, 0); sh.quadraticCurveTo(0.22, -0.06, 0.16, -0.08); sh.quadraticCurveTo(0.08, -0.08, 0.06, -0.14); sh.lineTo(0, -0.14); sh.lineTo(0, 0);
+      return scaleUVs(new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 1 }).translate(0, 0, -0.05).rotateY(-Math.PI / 2), 1 / ws);
+    })(), marbleJ);
+    for (let x = -PORTICO_HALF - 0.1; x <= PORTICO_HALF + 0.1; x += 0.6) kit.instances.put('modillion', group, { x, y: cornY + 0.4, z: COL_Z + 0.53 + 0.24 }, null, { x: 1, y: 1, z: 1 });
+    kit.instances.define('egg', new THREE.SphereGeometry(0.05, 10, 8).scale(0.8, 1.15, 0.55), marbleJ);
+    kit.instances.define('dart', new THREE.ConeGeometry(0.018, 0.11, 4).rotateX(Math.PI), gilt0);
+    const archFront = entZ + 0.04 + (entDepth + 0.08) / 2;
+    for (let x = -PORTICO_HALF + 0.1; x <= PORTICO_HALF - 0.1; x += 0.16) {
+      kit.instances.put('egg', group, { x, y: COL_TOP + ARCH_H + 0.06, z: entZ - 0.02 + entDepth / 2 + 0.02 }, null, { x: 1, y: 1, z: 1 });
+      kit.instances.put('dart', group, { x: x + 0.08, y: COL_TOP + ARCH_H + 0.06, z: entZ - 0.02 + entDepth / 2 + 0.03 }, null, { x: 1, y: 1, z: 1 });
+    }
+    kit.instances.define('gutta', new THREE.CylinderGeometry(0.025, 0.03, 0.06, 8), marbleJ);
+    for (let i = 0; i < COL_N; i++) for (let k = -2; k <= 2; k++) kit.instances.put('gutta', group, { x: -COL_SPACING * (COL_N - 1) / 2 + i * COL_SPACING + k * 0.09, y: COL_TOP - 0.03, z: archFront - 0.04 }, null, { x: 1, y: 1, z: 1 });
     // coffered portico soffit
     b.box(marble, PORTICO_HALF * 2, 0.2, entDepth, 0.02, { x: 0, y: COL_TOP - 0.1 + 0.05, z: entZ }, undefined, ws);
     for (let x = -PORTICO_HALF + 0.5; x <= PORTICO_HALF - 0.4; x += 1.0) b.box(marble, 0.16, 0.28, entDepth - 0.4, 0.02, { x, y: COL_TOP - 0.24, z: entZ }, undefined, ws);
@@ -332,6 +214,15 @@ export const GRINGOTTS: ShopModule = {
     b.box(marble, 5.6, 0.45, 3.4, 0.04, { x: 0, y: ATTIC_TOP + 0.4, z: FACADE_Z - 1.9 }, undefined, ws);
     const roundel = new THREE.Mesh(new THREE.CircleGeometry(0.62, 48), letteringMaterial({ text: 'G', aspect: 1, ground: '#ddd6c8', style: 'gold', marble: true, resolution: 1024, border: true, seed: 'g' }));
     roundel.position.set(0, ENT_TOP + 0.95, pedZ + 0.005);
+    // a gilt sunburst in the tympanum behind the roundel, palmette acroteria at the corners
+    for (let k = 0; k <= 12; k++) {
+      const a = (k / 12) * Math.PI, r0 = 0.72, r1 = k % 2 ? 1.0 : 1.22;
+      const len = Math.min(r1, (PED_H - 0.45 - 0.95) / Math.max(0.2, Math.sin(a))) - r0;
+      if (len < 0.15) continue;
+      const mid = new THREE.Vector3(Math.cos(a) * (r0 + len / 2), ENT_TOP + 0.95 + Math.sin(a) * (r0 + len / 2), pedZ + 0.01);
+      b.add(gilt0, new THREE.BoxGeometry(len, k % 2 ? 0.05 : 0.08, 0.025), new THREE.Matrix4().compose(mid, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a), new THREE.Vector3(1, 1, 1)));
+    }
+    b.add(gilt0, new THREE.TorusGeometry(0.66, 0.045, 10, 48), new THREE.Matrix4().makeTranslation(0, ENT_TOP + 0.95, pedZ + 0.02));
     group.add(roundel);
     const gilt = M.memo('gilt', () => { const m = brass.clone(); m.color.setRGB(1.25, 1.05, 0.7); return m; });
     const urn = new THREE.LatheGeometry([[0, 0], [0.22, 0], [0.24, 0.05], [0.1, 0.12], [0.08, 0.2], [0.22, 0.38], [0.24, 0.5], [0.12, 0.62], [0.16, 0.7], [0.04, 0.82], [0.06, 0.9], [0, 1.0]].map(([x, y]) => new THREE.Vector2(x, y)), 20);
@@ -339,71 +230,206 @@ export const GRINGOTTS: ShopModule = {
       b.add(gilt, urn.clone().scale(s, s, s), new THREE.Matrix4().makeTranslation(x, y, pedZ - 0.2));
     }
 
-    // ---- Wedge body between the lanes -----------------------------------------------
+    // ---- Wedge body between the lanes, and the long hall's apse behind it ----------------
     const edges = laneEdges(inv);
     const FL = new THREE.Vector3(-4.45, 0, FACADE_Z), FR = new THREE.Vector3(4.45, 0, FACADE_Z);
     const BL = edges.left[2].clone().setY(0), BR = edges.right[2].clone().setY(0);
+    // The banking hall runs ~25 m back, so the body continues as a narrower apse between
+    // the backs of the inner lane terraces (they start at lane s = 15.6).
+    const AL = new THREE.Vector3(-APSE_HALF, 0, BL.z - 2.9), AR = new THREE.Vector3(APSE_HALF, 0, BR.z - 2.9);
+    const AL2 = new THREE.Vector3(-APSE_HALF, 0, APSE_BACK), AR2 = new THREE.Vector3(APSE_HALF, 0, APSE_BACK);
     const bodyH = ENT_TOP;
-    const wallMats = { wall: marble, stone: marble, timber: M.get('paint-charcoal'), glass: M.memo('gringotts-glass', () => { const g = M.get('glass').clone(); g.emissive = new THREE.Color(1, 0.72, 0.4); g.emissiveIntensity = 0.35; return g; }), door: bronze, iron: M.get('iron') };
-    const placeWall = (a: THREE.Vector3, c: THREE.Vector3, y0: number, opts: Parameters<typeof buildWall>[0]) => {
-      const w = buildWall(opts);
+    const wallMats = {
+      wall: marble, stone: marble, timber: M.get('paint-charcoal'), door: bronze, iron: M.get('iron'),
+      glass: M.memo('gringotts-glass', () => { const g = M.get('glass').clone(); g.emissive = new THREE.Color(1, 0.72, 0.4); g.emissiveIntensity = 0.55; g.name = 'glass-gringotts'; return g; }),
+      interior: M.interior('marble', 0xffc890, 0.6),
+    };
+    const wallBasis = (a: THREE.Vector3, c: THREE.Vector3, y0: number) => {
       const dir = c.clone().sub(a).setY(0).normalize();
       const z = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
+      return new THREE.Matrix4().makeBasis(dir, new THREE.Vector3(0, 1, 0), z).setPosition(a.x, y0, a.z);
+    };
+    const placeWall = (a: THREE.Vector3, c: THREE.Vector3, y0: number, opts: Parameters<typeof buildWall>[0]) => {
+      const w = buildWall(opts);
       w.matrixAutoUpdate = false;
-      w.matrix.makeBasis(dir, new THREE.Vector3(0, 1, 0), z).setPosition(a.x, y0, a.z);
+      w.matrix.copy(wallBasis(a, c, y0));
       group.add(w);
     };
-    // front wall behind the portico, with the great doorway and flanking windows
+    // front wall behind the portico: the great doorway, guard alcoves, upper windows
     const doorW = 3.7, doorH = 6.4;
+    const ALC_W = 1.4, ALC_H = 3.9, ALC_X = 0.55;
     placeWall(FL, FR, STYLO_Y, {
       name: 'gringotts-front', length: 8.9, height: bodyH - STYLO_Y, thickness: 1.0, wallWorldSize: ws, plinth: false, top: 'none', materials: wallMats,
       openings: [
         { kind: 'void', x: 4.45 - doorW / 2, y: 0, width: doorW, height: doorH },
-        { kind: 'window', x: 0.75, y: 1.4, width: 1.2, height: 3.4 }, { kind: 'window', x: 8.9 - 1.95, y: 1.4, width: 1.2, height: 3.4 },
+        { kind: 'void', x: ALC_X, y: 0, width: ALC_W, height: ALC_H, archRise: ALC_W / 2 }, { kind: 'void', x: 8.9 - ALC_X - ALC_W, y: 0, width: ALC_W, height: ALC_H, archRise: ALC_W / 2 },
         { kind: 'window', x: 0.75, y: 6.6, width: 1.2, height: 2.4 }, { kind: 'window', x: 8.9 - 1.95, y: 6.6, width: 1.2, height: 2.4 },
       ],
     });
-    // flank walls along each lane (a facade in their own right) and the back
+    // Guard alcoves: niche back, a fluted half-dome shell, plinth, and a goblin guard with halberd.
+    const guards: THREE.BufferGeometry[] = [];
+    for (const sx of [-1, 1]) {
+      const cx = sx * (4.45 - ALC_X - ALC_W / 2);
+      const nz = FACADE_Z - 0.22;
+      b.box(marble, ALC_W + 0.1, ALC_H, 0.12, 0.02, { x: cx, y: STYLO_Y + ALC_H / 2, z: nz }, undefined, ws);
+      const shellG = new THREE.SphereGeometry(ALC_W / 2 + 0.02, 24, 10, Math.PI, Math.PI, 0, Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 1, 0.8);
+      b.add(marble, shellG, new THREE.Matrix4().makeTranslation(cx, STYLO_Y + ALC_H - ALC_W / 2, nz + 0.06));
+      for (let k = 1; k < 8; k++) {
+        const a = (k / 8) * Math.PI, r = ALC_W / 2 - 0.05;
+        const p = new THREE.Vector3(cx + Math.cos(a) * r * 0.55, STYLO_Y + ALC_H - ALC_W / 2 + Math.sin(a) * r * 0.55, nz + 0.2);
+        b.add(gilt, new THREE.BoxGeometry(0.025, r * 0.9, 0.02), new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5 * Math.sin(a), 0, a - Math.PI / 2)), new THREE.Vector3(1, 1, 1)));
+      }
+      b.box(marble, 1.0, 0.36, 0.62, 0.03, { x: cx, y: STYLO_Y + 0.18, z: FACADE_Z + 0.1 }, undefined, ws);
+      b.box(gilt, 1.02, 0.03, 0.64, 0.01, { x: cx, y: STYLO_Y + 0.33, z: FACADE_Z + 0.1 });
+      b.box(marble, 0.55, 0.22, 0.12, 0.02, { x: cx, y: STYLO_Y + ALC_H + 0.12, z: FACADE_Z + 0.52 }, undefined, ws);
+      // a little hanging lamp in each niche
+      b.add(brass, new THREE.CylinderGeometry(0.006, 0.006, 0.5, 4), new THREE.Matrix4().makeTranslation(cx, STYLO_Y + ALC_H - 0.55, nz + 0.35));
+      b.add(brass, new THREE.CylinderGeometry(0.07, 0.05, 0.05, 10), new THREE.Matrix4().makeTranslation(cx, STYLO_Y + ALC_H - 0.83, nz + 0.35));
+      b.add(M.glow(0xffc070, 2.2), new THREE.SphereGeometry(0.075, 12, 10), new THREE.Matrix4().makeTranslation(cx, STYLO_Y + ALC_H - 0.9, nz + 0.35));
+      const gg = guardGeometry().clone();
+      gg.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(cx - sx * 0.08, STYLO_Y + 0.36, FACADE_Z + 0.08), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -sx * 0.18, 0)), new THREE.Vector3(sx * 1.12, 1.12, 1.12)));
+      if (sx < 0) { // mirrored: restore winding
+        const p = gg.getAttribute('position') as THREE.BufferAttribute, c = gg.getAttribute('color') as THREE.BufferAttribute;
+        for (let i = 0; i < p.count; i += 3) for (const at of [p, c]) { const t = [at.getX(i + 1), at.getY(i + 1), at.getZ(i + 1)]; at.setXYZ(i + 1, at.getX(i + 2), at.getY(i + 2), at.getZ(i + 2)); at.setXYZ(i + 2, t[0], t[1], t[2]); }
+        gg.computeVertexNormals();
+      }
+      guards.push(gg);
+    }
+    {
+      const gm = new THREE.Mesh(mergeGeometries(guards, false)!, goblinMaterial());
+      gm.name = 'gringotts-guards';
+      gm.userData.keep = true; // vertex-coloured: keep out of the material merge
+      gm.castShadow = gm.receiveShadow = true;
+      group.add(gm);
+    }
+
+    // flank walls along each lane (a facade in their own right) and the apse
     const flankOpenings = (len: number) => {
       const o = [];
       for (let x = 1.4; x < len - 1.6; x += 2.6) o.push({ kind: 'window' as const, x, y: 1.6, width: 1.25, height: 3.0 }, { kind: 'window' as const, x, y: 7.0, width: 1.25, height: 2.4 });
       return o;
     };
     const lenL = BL.distanceTo(FL), lenR = BR.distanceTo(FR);
-    placeWall(BL, FL, -0.6, { name: 'gringotts-flank-l', length: lenL, height: bodyH + 0.6, thickness: 0.9, wallWorldSize: ws, top: 'cornice', materials: wallMats, openings: flankOpenings(lenL).map((o) => ({ ...o, y: o.y + 0.6 })) });
-    placeWall(FR, BR, -0.6, { name: 'gringotts-flank-r', length: lenR, height: bodyH + 0.6, thickness: 0.9, wallWorldSize: ws, top: 'cornice', materials: wallMats, openings: flankOpenings(lenR).map((o) => ({ ...o, y: o.y + 0.6 })) });
-    placeWall(BR, BL, -0.6, { name: 'gringotts-back', length: BR.distanceTo(BL), height: bodyH + 0.6, thickness: 0.9, wallWorldSize: ws, top: 'cornice', materials: wallMats, openings: [] });
-    // roof deck
-    // rotateX(+90°) maps shape Y → +Z, so author the plan as (x, z) directly.
-    const deck = new THREE.Shape([new THREE.Vector2(FL.x, FL.z), new THREE.Vector2(FR.x, FR.z), new THREE.Vector2(BR.x, BR.z), new THREE.Vector2(BL.x, BL.z)]);
+    const flankL = flankOpenings(lenL), flankR = flankOpenings(lenR);
+    const wallOpts = (name: string, length: number, openings: WallOpening[]) =>
+      ({ name, length, height: bodyH + 0.6, thickness: 0.9, wallWorldSize: ws, top: 'cornice' as const, materials: wallMats, openings: openings.map((o) => ({ ...o, y: o.y + 0.6 })) });
+    placeWall(BL, FL, -0.6, wallOpts('gringotts-flank-l', lenL, flankL));
+    placeWall(FR, BR, -0.6, wallOpts('gringotts-flank-r', lenR, flankR));
+    const blind = (len: number) => {
+      const o = [];
+      for (let x = 1.2; x < len - 1.4; x += 2.6) o.push({ kind: 'blind' as const, x, y: 7.0, width: 1.25, height: 2.4 });
+      return o;
+    };
+    placeWall(BR, AR, -0.6, wallOpts('gringotts-apse-r0', BR.distanceTo(AR), blind(BR.distanceTo(AR))));
+    placeWall(AR, AR2, -0.6, wallOpts('gringotts-apse-r', AR.distanceTo(AR2), blind(AR.distanceTo(AR2))));
+    placeWall(AR2, AL2, -0.6, wallOpts('gringotts-apse-back', AR2.distanceTo(AL2), []));
+    placeWall(AL2, AL, -0.6, wallOpts('gringotts-apse-l', AL2.distanceTo(AL), blind(AL2.distanceTo(AL))));
+    placeWall(AL, BL, -0.6, wallOpts('gringotts-apse-l0', AL.distanceTo(BL), blind(AL.distanceTo(BL))));
+    // Corner piers (rusticated quoins) close the mitres where the thick walls meet.
+    for (const p of [FL, FR, BL, BR, AL, AR, AL2, AR2]) {
+      for (let y = -0.6; y < bodyH - 0.3; y += 0.6) {
+        const big = Math.round((y + 0.6) / 0.6) % 2 === 0;
+        b.box(marble, big ? 1.25 : 1.1, 0.56, big ? 1.25 : 1.1, 0.05, { x: p.x, y: y + 0.3, z: p.z }, new THREE.Euler(0, Math.atan2(p.x, p.z), 0), ws);
+      }
+      b.box(marble, 1.35, 0.3, 1.35, 0.04, { x: p.x, y: bodyH - 0.12, z: p.z }, new THREE.Euler(0, Math.atan2(p.x, p.z), 0), ws);
+    }
+    // Window bays on the flanks: pilasters, a string course, pedimented upper windows,
+    // segmental-hooded lower windows on consoles, balustered aprons.
+    kit.instances.define('apron-baluster', new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.05, 0.04], [0.03, 0.07], [0.05, 0.18], [0.03, 0.3], [0.045, 0.34], [0.045, 0.37], [0, 0.37]].map(([x, y]) => new THREE.Vector2(x, y)), 8), marbleJ);
+    const dressFlank = (a: THREE.Vector3, c: THREE.Vector3, len: number, openings: ReturnType<typeof flankOpenings>) => {
+      const W = wallBasis(a, c, -0.6), fz = 0.45;
+      const put = (mat: THREE.Material, geo: THREE.BufferGeometry, m: THREE.Matrix4) => b.add(mat, geo, W.clone().multiply(m));
+      const box = (w: number, h: number, d: number, x: number, y: number, z: number) => put(marble, chamferBox(w, h, d, 0.02, ws), new THREE.Matrix4().makeTranslation(x, y, z));
+      const xs = [...new Set(openings.map((o) => o.x))];
+      const pil = [0.55, ...xs.slice(1).map((x) => x - 0.68), len - 0.55];
+      for (const x of pil) {
+        box(0.5, bodyH + 0.3, 0.14, x, (bodyH + 0.3) / 2, fz + 0.07);
+        box(0.62, 0.22, 0.22, x, bodyH - 0.2, fz + 0.1);
+        box(0.66, 0.5, 0.24, x, 0.6 + 0.25, fz + 0.12);
+      }
+      put(marble, extrudeProfile(PROFILES.cornice(0.22), len, ws), new THREE.Matrix4().makeTranslation(0, 0.6 + 5.9, fz));
+      for (const x of xs) {
+        const w = 1.25;
+        // lower window: consoles + segmental hood + balustered apron
+        for (const s of [-0.12, w + 0.12]) box(0.14, 0.42, 0.24, x + s, 0.6 + 1.6 + 3.0 + 0.1, fz + 0.12);
+        const arc = new THREE.Shape();
+        arc.moveTo(-w / 2 - 0.3, 0); arc.lineTo(w / 2 + 0.3, 0); arc.quadraticCurveTo(0, 0.55, -w / 2 - 0.3, 0);
+        put(marble, scaleUVs(new THREE.ExtrudeGeometry(arc, { depth: 0.3, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 }), 1 / ws), new THREE.Matrix4().makeTranslation(x + w / 2, 0.6 + 1.6 + 3.0 + 0.32, fz - 0.05));
+        box(w + 0.15, 0.08, 0.2, x + w / 2, 0.6 + 1.6 - 0.62, fz + 0.06);
+        for (let k = 0; k < 6; k++) {
+          const p = new THREE.Vector3(x + 0.12 + k * ((w - 0.24) / 5), 0.6 + 1.6 - 0.58, fz + 0.06).applyMatrix4(W);
+          kit.instances.put('apron-baluster', group, p, null, { x: 1, y: 1, z: 1 });
+        }
+        box(w + 0.2, 0.06, 0.18, x + w / 2, 0.6 + 1.6 - 0.18, fz + 0.06);
+        // upper window: triangular pediment on a little cornice
+        put(marble, extrudeProfile(PROFILES.cornice(0.16), w + 0.6, ws), new THREE.Matrix4().makeTranslation(x - 0.3, 0.6 + 7.0 + 2.4 + 0.2, fz));
+        const tri = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.32, 0), new THREE.Vector2(w / 2 + 0.32, 0), new THREE.Vector2(0, 0.5)]);
+        put(marble, scaleUVs(new THREE.ExtrudeGeometry(tri, { depth: 0.2, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 1 }), 1 / ws), new THREE.Matrix4().makeTranslation(x + w / 2, 0.6 + 7.0 + 2.4 + 0.42, fz - 0.02));
+        put(gilt, new THREE.SphereGeometry(0.07, 12, 8), new THREE.Matrix4().makeTranslation(x + w / 2, 0.6 + 7.0 + 2.4 + 0.6, fz + 0.2));
+      }
+    };
+    dressFlank(BL, FL, lenL, flankL);
+    dressFlank(FR, BR, lenR, flankR);
+    // roof deck over the whole plan (rotateX(+90°) maps shape Y → +Z: author the plan as (x, z))
+    const plan = [FL, FR, BR, AR, AR2, AL2, AL, BL];
+    const deck = new THREE.Shape(plan.map((p) => new THREE.Vector2(p.x, p.z)));
     const dg = new THREE.ExtrudeGeometry(deck, { depth: 0.35, bevelEnabled: false });
     dg.rotateX(Math.PI / 2);
     b.add(M.tinted('iron', 0x9aa0a6, 'lead'), dg, new THREE.Matrix4().makeTranslation(0, bodyH, 0));
-
-    // ---- Doorway: bronze relief doors, studs, rings, moulded surround ----------------
-    const relief = bronzeReliefMaterial(kit);
-    const leafW = doorW / 2 - 0.03, leafH = doorH - 0.08;
-    const doorZ = FACADE_Z - 0.55;
-    kit.instances.define('door-stud', new THREE.SphereGeometry(0.035, 8, 6), M.jitter('brass', bronze));
-    for (const sx of [-1, 1]) {
-      const cx = sx * (leafW / 2 + 0.015);
-      b.box(bronze, leafW, leafH, 0.16, 0.02, { x: cx, y: STYLO_Y + leafH / 2, z: doorZ }, undefined, 0.6);
-      const face = new THREE.PlaneGeometry(leafW - 0.04, leafH - 0.04);
-      if (sx > 0) { const uv = face.getAttribute('uv') as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
-      const fm = new THREE.Mesh(face, relief);
-      fm.position.set(cx, STYLO_Y + leafH / 2, doorZ + 0.082);
-      group.add(fm);
-      for (let y = 0.25; y < leafH; y += 0.42) for (const ex of [-1, 1]) kit.instances.put('door-stud', group, { x: cx + ex * (leafW / 2 - 0.07), y: STYLO_Y + y, z: doorZ + 0.09 }, null, { x: 1, y: 1, z: 1 });
-      b.add(bronze, new THREE.TorusGeometry(0.22, 0.035, 10, 28), new THREE.Matrix4().makeTranslation(cx - sx * 0.35, STYLO_Y + 2.7, doorZ + 0.16));
-      b.add(bronze, new THREE.SphereGeometry(0.1, 14, 10), new THREE.Matrix4().makeTranslation(cx - sx * 0.35, STYLO_Y + 2.95, doorZ + 0.12));
+    // a balustraded parapet round the apse roof
+    for (let i = 2; i < plan.length - 1; i++) {
+      const a = plan[i], c = plan[i + 1], L = a.distanceTo(c);
+      const W = wallBasis(a, c, bodyH);
+      b.add(marble, chamferBox(L, 0.9, 0.35, 0.03, ws), W.clone().multiply(new THREE.Matrix4().makeTranslation(L / 2, 0.45, 0)));
+      b.add(marble, chamferBox(L + 0.2, 0.12, 0.5, 0.03, ws), W.clone().multiply(new THREE.Matrix4().makeTranslation(L / 2, 0.95, 0)));
     }
+
+    // ---- Doorway: hinged bronze relief doors (they open as you approach) ---------------
+    const leafW = doorW / 2 - 0.02, leafH = doorH - 0.06;
+    const relief = reliefMaterial(kit, 'bronze', leafH / leafW);
+    const hingeZ = FACADE_Z - 0.4;
+    const leaves: THREE.Object3D[] = [];
+    for (const sx of [-1, 1]) {
+      const leaf = new THREE.Group();
+      leaf.name = `gringotts-leaf-${sx}`;
+      leaf.userData.keep = true;
+      leaf.position.set(sx * doorW / 2, STYLO_Y, hingeZ);
+      const lb = new GeometryBucket();
+      const cx = -sx * leafW / 2;
+      lb.box(bronze, leafW, leafH, 0.16, 0.02, { x: cx, y: leafH / 2, z: 0 }, undefined, 0.6);
+      for (const face of [1, -1]) {
+        const f = new THREE.PlaneGeometry(leafW - 0.04, leafH - 0.04);
+        if (sx * face < 0) { const uv = f.getAttribute('uv') as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
+        lb.add(relief, f, new THREE.Matrix4().makeRotationY(face > 0 ? 0 : Math.PI).setPosition(cx, leafH / 2, face * 0.082));
+      }
+      // lion-mask boss with a heavy ring knocker, hinge straps, studded stile
+      const kx = cx + sx * (leafW / 2 - 0.42), ky = leafH * 0.47;
+      lb.add(bronze, new THREE.SphereGeometry(0.17, 18, 12).scale(1, 1.05, 0.55), new THREE.Matrix4().makeTranslation(kx, ky, 0.1));
+      lb.add(bronze, new THREE.ConeGeometry(0.05, 0.1, 10).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(kx, ky - 0.02, 0.2));
+      for (const ex of [-1, 1]) lb.add(bronze, new THREE.SphereGeometry(0.03, 8, 6), new THREE.Matrix4().makeTranslation(kx + ex * 0.06, ky + 0.05, 0.18));
+      for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; lb.add(bronze, new THREE.ConeGeometry(0.035, 0.09, 6), new THREE.Matrix4().compose(new THREE.Vector3(kx + Math.cos(a) * 0.19, ky + Math.sin(a) * 0.19, 0.1), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a - Math.PI / 2), new THREE.Vector3(1, 1, 0.5))); }
+      lb.add(brass, new THREE.TorusGeometry(0.2, 0.035, 10, 28), new THREE.Matrix4().makeTranslation(kx, ky - 0.24, 0.17));
+      for (const y of [0.6, leafH / 2, leafH - 0.6]) {
+        lb.box(bronze, leafW * 0.5, 0.12, 0.03, 0.01, { x: sx * -leafW * 0.25, y, z: 0.1 });
+        lb.add(bronze, new THREE.CylinderGeometry(0.06, 0.06, 0.4, 12), new THREE.Matrix4().makeTranslation(0, y, 0));
+        for (let k = 0; k < 5; k++) lb.add(brass, new THREE.SphereGeometry(0.022, 8, 6), new THREE.Matrix4().makeTranslation(-sx * (0.08 + k * leafW * 0.1), y, 0.12));
+      }
+      for (let y = 0.2; y < leafH - 0.1; y += 0.3) lb.add(brass, new THREE.SphereGeometry(0.028, 8, 6), new THREE.Matrix4().makeTranslation(-sx * (leafW - 0.05), y, 0.09));
+      leaf.add(lb.build(`gringotts-leaf-${sx}`));
+      group.add(leaf);
+      leaves.push(leaf);
+    }
+    // bronze threshold through the reveal
+    b.box(bronze, doorW + 0.04, 0.04, 1.08, 0.01, { x: 0, y: STYLO_Y + 0.02, z: FACADE_Z - 0.03 });
     const surround = [[0, 0], [0.18, 0], [0.18, 0.05], [0.24, 0.08], [0.24, 0.16], [0.3, 0.2], [0.3, 0.26], [0, 0.26]] as [number, number][];
     for (const sx of [-1, 1]) {
-      b.add(marble, extrudeProfile(surround, doorH + 0.2, ws).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(sx * (doorW / 2 + 0.13), STYLO_Y, FACADE_Z + 0.48).multiply(new THREE.Matrix4().makeRotationY(sx > 0 ? 0 : 0)));
+      b.add(marble, extrudeProfile(surround, doorH + 0.2, ws).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(sx * (doorW / 2 + 0.13), STYLO_Y, FACADE_Z + 0.48));
     }
     b.add(marble, extrudeProfile(PROFILES.cornice(0.4), doorW + 1.2, ws), new THREE.Matrix4().makeTranslation(-(doorW + 1.2) / 2, STYLO_Y + doorH + 0.2, FACADE_Z + 0.5));
     b.box(marble, 0.55, 0.75, 0.3, 0.03, { x: 0, y: STYLO_Y + doorH + 0.05, z: FACADE_Z + 0.55 }, undefined, ws);
-    b.add(M.interior('marble', 0xffc890, 0.25), new THREE.BoxGeometry(doorW + 0.2, doorH, 2.2).translate(0, STYLO_Y + doorH / 2, doorZ - 1.2));
+    // inner reveal faces are lined in jade-veined marble bands
+    for (const sx of [-1, 1]) b.box(gilt, 0.03, doorH, 0.03, 0.005, { x: sx * (doorW / 2 + 0.005), y: STYLO_Y + doorH / 2, z: FACADE_Z + 0.36 });
+
 
     // ---- Drum, ribbed dome and lantern -----------------------------------------------
     const domeC = new THREE.Vector3(0, bodyH, (FACADE_Z + (BL.z + BR.z) / 2) / 2 - 0.4);
@@ -456,6 +482,10 @@ export const GRINGOTTS: ShopModule = {
       const m = o as THREE.Mesh;
       if (m.isMesh && /interior|lettering|glass|relief/.test(((m.material as THREE.Material).name ?? ''))) m.castShadow = false;
     });
-    return { group, doors: [], animators };
+
+    // ---- Walk-in banking hall behind the bronze doors -----------------------------------
+    const interior = buildGringottsInterior(kit, kit.useRng('gringotts-interior'), { leaves });
+    group.add(interior.group);
+    return { group, doors: [], animators, interior };
   },
 };
