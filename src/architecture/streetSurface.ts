@@ -95,11 +95,19 @@ const GRANITE_TONES = [
   new THREE.Color(0.8, 0.8, 0.82), new THREE.Color(1.05, 1.02, 0.96), new THREE.Color(0.7, 0.7, 0.72),
 ];
 
-function laySetts(area: PavedArea, rng: SeededRandom, chunks: Map<string, InstanceBatch>): number {
+/** Per-sett tone / wear: repair patches, wheel ruts, a slow drift in the quarry batch. */
+interface SettStyle {
+  /** Multiply the sett colour; return an extra sink (m, ≤ 0). */
+  tone(s: number, d: number, c: THREE.Color): number;
+  /** World (x, z) points kept clear (manhole covers). */
+  blocked(x: number, z: number): boolean;
+}
+
+function laySetts(area: PavedArea, rng: SeededRandom, chunks: Map<string, InstanceBatch>, style?: SettStyle, sEnd = area.s1): number {
   const f = createFrame();
   const p = new THREE.Vector3(), s3 = new THREE.Vector3(), c = new THREE.Color();
   let n = 0;
-  for (let s = area.s0 + SETT_ROW / 2; s < area.s1; s += SETT_ROW) {
+  for (let s = area.s0 + SETT_ROW / 2; s < sEnd; s += SETT_ROW) {
     area.frame(s, f);
     const hw = area.halfWidth(s);
     let d = -hw - rng.range(0, 0.22);
@@ -114,19 +122,92 @@ function laySetts(area: PavedArea, rng: SeededRandom, chunks: Map<string, Instan
       if (L < 0.07) continue;
       const cx = (a + b) / 2;
       p.set(f.x + f.nx * cx, 0, f.z + f.nz * cx);
-      if (area.clip?.(p.x, p.z)) continue;
+      if (area.clip?.(p.x, p.z) || style?.blocked(p.x, p.z)) continue;
       const y0 = area.surfaceY(s, cx);
       const slope = (area.surfaceY(s, cx + 0.05) - area.surfaceY(s, cx - 0.05)) / 0.1;
       const sunk = rng.chance(0.04) ? -0.014 : 0;
-      p.y = y0 + rng.range(-0.008, 0.009) + sunk - SETT_H;
+      c.copy(rng.pick(GRANITE_TONES)).multiplyScalar(rng.range(0.82, 1.08) * area.tint);
+      const wear = style ? style.tone(s, cx, c) : 0;
+      p.y = y0 + rng.range(-0.008, 0.009) + sunk + wear - SETT_H;
       streetQuat(f, slope, _q, { yaw: rng.range(-0.045, 0.045), roll: rng.range(-0.02, 0.02), pitch: rng.range(-0.02, 0.02) });
       s3.set(L - SETT_JOINT, SETT_H, SETT_ROW - SETT_JOINT);
-      c.copy(rng.pick(GRANITE_TONES)).multiplyScalar(rng.range(0.82, 1.08) * area.tint);
       batch.add(p, _q, s3, c);
       n++;
     }
   }
   return n;
+}
+
+/**
+ * Segmental-arc ("fan") paving for the plaza: courses run in shallow parabolic
+ * arcs across cells of width FAN_W, meeting in cusps — the classic
+ * Bogenpflaster look. Each sett follows the arc tangent.
+ */
+const FAN_W = 2.6, FAN_C = 0.2;
+function layFans(area: PavedArea, sA: number, sB: number, rng: SeededRandom, chunks: Map<string, InstanceBatch>, style: SettStyle): number {
+  const f = createFrame();
+  const p = new THREE.Vector3(), s3 = new THREE.Vector3(), c = new THREE.Color();
+  const sag = FAN_C * FAN_W * FAN_W / 4;
+  const maxHW = Math.max(area.halfWidth(sA), area.halfWidth(sB));
+  const K = Math.ceil(maxHW / FAN_W) + 1;
+  let n = 0, row = 0;
+  for (let v = sA - sag; v < sB; v += SETT_ROW, row++) {
+    for (let k = -K; k <= K; k++) {
+      const xc = k * FAN_W;
+      // stagger the joints course by course
+      let x = -FAN_W / 2 + (row % 2 ? 0 : rng.range(0.06, 0.1));
+      if (x > -FAN_W / 2) {
+        // half sett at the cusp
+        const xm = (-FAN_W / 2 + x) / 2;
+        n += placeFan(xm, x + FAN_W / 2);
+      }
+      while (x < FAN_W / 2 - 0.02) {
+        const len = rng.range(0.16, 0.24);
+        const th = Math.atan(-2 * FAN_C * (x + len / 2));
+        const x1 = Math.min(FAN_W / 2, x + len * Math.cos(th));
+        n += placeFan((x + x1) / 2, x1 - x);
+        x = x1;
+      }
+      function placeFan(xm: number, dx: number): number {
+        const slopeArc = -2 * FAN_C * xm;
+        const th = Math.atan(slopeArc);
+        const L = dx / Math.cos(th);
+        const s = v + FAN_C * (FAN_W * FAN_W / 4 - xm * xm);
+        const d = xc + xm;
+        const depthPerp = SETT_ROW * Math.cos(th);
+        if (L < 0.06 || s - depthPerp / 2 < sA || s > sB) return 0;
+        const hw = area.halfWidth(s);
+        if (Math.abs(d) + L * 0.3 > hw) return 0;
+        area.frame(s, f);
+        p.set(f.x + f.nx * d, 0, f.z + f.nz * d);
+        if (style.blocked(p.x, p.z)) return 0;
+        const key = `${area.name}:fan:${Math.floor((s - area.s0) / CHUNK)}`;
+        let batch = chunks.get(key);
+        if (!batch) chunks.set(key, (batch = new InstanceBatch()));
+        const slope = (area.surfaceY(s, d + 0.05) - area.surfaceY(s, d - 0.05)) / 0.1;
+        c.copy(rng.pick(GRANITE_TONES)).multiplyScalar(rng.range(0.84, 1.08) * area.tint);
+        const wear = style.tone(s, d, c);
+        p.y = area.surfaceY(s, d) + rng.range(-0.007, 0.008) + wear - SETT_H;
+        streetQuat(f, slope, _q, { yaw: th + rng.range(-0.03, 0.03), roll: rng.range(-0.02, 0.02), pitch: rng.range(-0.02, 0.02) });
+        s3.set(L - SETT_JOINT, SETT_H, depthPerp - SETT_JOINT);
+        batch.add(p, _q, s3, c);
+        return 1;
+      }
+    }
+  }
+  return n;
+}
+
+/** Cast-iron inspection cover: rim, recessed disc with concentric rings and radial ribs (top at y = 0). */
+function manholeGeometry(r: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const put = (g: THREE.BufferGeometry) => parts.push(normalizeForMerge(g));
+  put(new THREE.LatheGeometry([[r + 0.008, -0.09], [r + 0.008, -0.01], [r, 0], [r - 0.05, 0], [r - 0.06, -0.012]].map(([x, y]) => new THREE.Vector2(x, y)), 32));
+  put(new THREE.CylinderGeometry(r - 0.05, r - 0.05, 0.03, 32).translate(0, -0.027, 0));
+  for (const rr of [0.3, 0.62, 0.9]) put(new THREE.TorusGeometry((r - 0.07) * rr, 0.009, 4, 28).rotateX(Math.PI / 2).translate(0, -0.012, 0));
+  for (let i = 0; i < 12; i++) put(chamferBox((r - 0.08) * 0.68, 0.012, 0.016, 0.004).translate((r - 0.08) * 0.56, -0.012, 0).rotateY((i / 12) * Math.PI * 2));
+  for (const sx of [-1, 1]) put(chamferBox(0.07, 0.006, 0.025, 0.002).translate(sx * (r - 0.18), -0.01, 0));
+  return mergeGeometries(parts)!;
 }
 
 /** Ribbon of dark grit under the setts (shows in the joints). */
@@ -236,9 +317,40 @@ export function buildStreetSurface(layout: StreetLayout, lib: MaterialLibrary): 
     bedDrop: 0.004,
   }));
 
+  // ---- Wear & variety ----------------------------------------------------------
+  // Repair patches (a different quarry's stone), worn wheel ruts and a slow drift in tone.
+  const patches = Array.from({ length: 16 }, () => {
+    const s = rng.range(3, layout.length - 2);
+    return { s, d: rng.range(-0.7, 0.7) * layout.pavedHalfWidth(s), r: rng.range(0.5, 1.3), tint: rng.pick([new THREE.Color(1.12, 0.94, 0.82), new THREE.Color(0.78, 0.8, 0.84), new THREE.Color(1.1, 1.06, 0.98)]) };
+  });
+  // Iron inspection covers (setts are kept clear around them).
+  const covers: { x: number; z: number; y: number; r: number; s: number; d: number }[] = [];
+  const fr = createFrame();
+  for (const [s, d] of [[9.5, 0.35], [27, -0.5], [44, 0.6], [58.5, -0.25], [70, 0.45], [84.5, 2.6], [89.5, -3.4]] as const) {
+    layout.frame(s, fr);
+    covers.push({ x: fr.x + fr.nx * d, z: fr.z + fr.nz * d, y: layout.surfaceY(s, d), r: 0.34, s, d });
+  }
+  const style: SettStyle = {
+    tone(s, d, c) {
+      let sink = 0;
+      for (const p of patches) if (Math.abs(p.s - s) < p.r && Math.hypot(p.s - s, (p.d - d) * 1.3) < p.r) { c.multiply(p.tint); break; }
+      if (s < layout.plazaS) {
+        // wheel ruts: darker, polished and slightly sunk
+        const rut = Math.min(Math.abs(Math.abs(d) - 0.85), 9);
+        if (rut < 0.22) { const k = 1 - rut / 0.22; c.multiplyScalar(1 - 0.13 * k); sink = -0.006 * k; }
+      }
+      c.multiplyScalar(0.96 + 0.06 * Math.sin(s * 0.31 + d * 0.4));
+      return sink;
+    },
+    blocked: (x, z) => covers.some((cv) => Math.hypot(cv.x - x, cv.z - z) < cv.r + 0.28),
+  };
+
   // ---- Setts ----------------------------------------------------------------
   const chunks = new Map<string, InstanceBatch>();
-  stats.setts = laySetts(main, rng, chunks);
+  const fanStart = layout.plazaS + 1.3;
+  stats.setts = laySetts(main, rng, chunks, style, layout.plazaS + 1.0);
+  stats.fanSetts = layFans(main, fanStart, layout.length + 0.6, rng, chunks, style);
+  stats.setts += stats.fanSetts;
   for (const lane of lanes) stats.setts += laySetts(lane, rng, chunks);
   const settGeo = settGeometry(0.25 / ws('granite'));
   const setts = new THREE.Group();
@@ -246,6 +358,39 @@ export function buildStreetSurface(layout: StreetLayout, lib: MaterialLibrary): 
   for (const [key, batch] of chunks) if (batch.count) setts.add(batch.build(settGeo, granite, `setts:${key}`, false));
   group.add(setts);
   stats.settChunks = setts.children.length;
+
+  // Soldier course of long granite kerb-setts marking where the street opens into the plaza.
+  const border = new InstanceBatch();
+  {
+    const sb = layout.plazaS + 1.15;
+    layout.frame(sb, fr);
+    const hw = layout.pavedHalfWidth(sb);
+    const bp = new THREE.Vector3(), bs = new THREE.Vector3(), bc = new THREE.Color();
+    for (let d = -hw; d < hw - 0.1; ) {
+      const len = Math.min(rng.range(0.55, 0.85), hw - d);
+      const dm = d + len / 2;
+      bp.set(fr.x + fr.nx * dm, layout.surfaceY(sb, dm) - 0.105 + rng.range(-0.003, 0.003), fr.z + fr.nz * dm);
+      const slope = (layout.surfaceY(sb, dm + 0.05) - layout.surfaceY(sb, dm - 0.05)) / 0.1;
+      streetQuat(fr, slope, _q, { yaw: rng.range(-0.01, 0.01), roll: 0, pitch: 0 });
+      border.add(bp, _q, bs.set(len - 0.014, 1, 1), bc.setScalar(rng.range(0.72, 0.85)));
+      d += len;
+    }
+  }
+  group.add(border.build(chamferBox(1, 0.1, 0.27, 0.018, ws('granite')).translate(0, 0.05, 0), granite, 'plaza-border', false));
+
+  // Inspection covers with a dressed granite surround.
+  const coverBatch = new InstanceBatch(), ringBatch = new InstanceBatch();
+  for (const cv of covers) {
+    layout.frame(cv.s, fr);
+    streetQuat(fr, 0, _q, { yaw: rng.range(0, Math.PI), roll: 0, pitch: 0 });
+    coverBatch.add(new THREE.Vector3(cv.x, cv.y + 0.004, cv.z), _q, new THREE.Vector3(1, 1, 1), new THREE.Color().setScalar(rng.range(0.8, 1)));
+    ringBatch.add(new THREE.Vector3(cv.x, cv.y - 0.004, cv.z), _q, new THREE.Vector3(1, 1, 1), new THREE.Color().setScalar(rng.range(0.85, 1)));
+  }
+  const ringGeo = new THREE.LatheGeometry([[0.47, -0.1], [0.462, 0], [0.45, 0.006], [0.352, 0.006], [0.342, 0], [0.342, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)), 36);
+  add0(coverBatch.build(manholeGeometry(0.34), iron, 'manhole-covers', false));
+  add0(ringBatch.build(ringGeo, granite, 'manhole-surrounds', false));
+  stats.manholes = covers.length;
+  function add0(m: THREE.Object3D) { group.add(m); }
 
   // ---- Joint bed --------------------------------------------------------------
   // Bed stops at the sett edge: the dished gutter stones (with skirts) take over beyond it.

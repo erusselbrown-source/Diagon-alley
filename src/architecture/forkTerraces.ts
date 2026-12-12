@@ -19,11 +19,13 @@ export function buildForkTerraces(kit: Kit, layout: StreetLayout): ForkFraming {
   const M = kit.mats;
   const raw = new THREE.Group();
   const litGlass = M.memo('lit-glass', () => { const g = M.get('glass').clone(); g.emissive = new THREE.Color(1, 0.66, 0.32); g.emissiveIntensity = 0.7; g.name = 'glass-lit'; return g; });
+  // Warm storybook palette shared with the street fillers (same tint keys → shared materials).
   const walls = [
-    () => M.tinted('brick', 0x8c8682, 'sooty'), () => M.tinted('brick', 0xa87d70, 'dark-red'),
-    () => M.tinted('plaster', 0xa4a6aa, 'grey-plaster'), () => M.tinted('plaster', 0x9aa4b8, 'blue-plaster'),
+    () => M.tinted('brick', 0xffffff), () => M.tinted('brick', 0xf0b090),
+    () => M.tinted('plaster', 0xfff0d8, 'limewash'), () => M.tinted('plaster', 0xffe8c0, 'stucco'),
   ];
-  const trims = ['paint-charcoal', 'paint-indigo', 'paint-oxblood', 'paint-emerald'] as const;
+  const trims = ['paint-emerald', 'paint-indigo', 'paint-oxblood', 'paint-mustard', 'paint-plum'] as const;
+  const honey = M.tinted('oak', 0xffd49a, 'honey');
   let houses = 0;
   const mist: MistCard[] = [];
   const f = createFrame();
@@ -40,7 +42,7 @@ export function buildForkTerraces(kit: Kit, layout: StreetLayout): ForkFraming {
         kit.useRng(label);
         const wallMat = rng.pick(walls)();
         const tudor = rng.chance(0.35);
-        const nUp = rng.int(2, 3);
+        const nUp = rng.int(2, 4);
         const storeys: StoreySpec[] = [];
         const doorX = rng.range(0.4, w - 1.4);
         const ground: WallOpening[] = [{ kind: 'door', x: doorX, y: 0.05, width: 1.0, height: 2.2, archRise: rng.chance(0.4) ? 0.18 : 0 }];
@@ -51,12 +53,12 @@ export function buildForkTerraces(kit: Kit, layout: StreetLayout): ForkFraming {
         for (let i = 0; i < nUp; i++) {
           const ow: WallOpening[] = [];
           for (let k = 0; k < n; k++) ow.push({ kind: rng.chance(0.12) ? 'boarded' : 'window', x: (w * (k + 0.5)) / n - 0.45, y: 0.85, width: 0.9, height: 1.4 });
-          storeys.push({ height: rng.range(2.7, 3.0), material: tudor ? M.get('plaster') : wallMat, worldSize: 0.9, openings: ow, jetty: tudor ? rng.range(0.25, 0.4) : 0, timber: tudor, lean: [rng.range(1, 2.6), rng.range(-1, 1)] });
+          storeys.push({ height: rng.range(2.7, 3.05), material: tudor ? M.tinted('plaster', 0xfff0d8, 'limewash') : wallMat, worldSize: 0.9, openings: ow, jetty: tudor ? rng.range(0.25, 0.45) : 0, timber: tudor, timberMaterial: tudor ? honey : undefined, lean: [rng.range(0.8, 2.2), rng.range(-0.3, 0.3)] });
         }
         const house = buildTownhouse(kit, {
           name: label, width: w, depth: 7, storeys, side: 'brick', trim: M.get(rng.pick([...trims])),
           glass: rng.chance(0.45) ? litGlass : M.get('glass'),
-          roof: { kind: rng.chance(0.5) ? 'gable' : 'eaves', pitch: rng.range(48, 58), dormers: rng.int(0, 1), chimneys: [{ x: rng.range(-w / 3, w / 3), zf: rng.range(0.4, 0.7) }] },
+          roof: { kind: rng.chance(0.55) ? 'gable' : 'eaves', pitch: rng.range(48, 60), dormers: rng.int(0, 2), chimneys: [{ x: rng.range(-w / 3, w / 3), zf: rng.range(0.4, 0.7), height: rng.range(1.2, 2.4) }], gableTimber: tudor ? honey : undefined },
         });
         house.group.matrixAutoUpdate = false;
         house.group.matrix.copy(tr.matrix);

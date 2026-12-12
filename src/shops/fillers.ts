@@ -7,9 +7,10 @@
  */
 import * as THREE from 'three';
 import {
-  buildBayWindow, buildHangingSign, buildTownhouse, mergeStatic, planShopfront,
-  type Kit, type LetterStyle, type ShopfrontItem, type StoreySpec,
+  GeometryBucket, buildBayWindow, buildHangingSign, buildTownhouse, chamferBox, mergeStatic, planShopfront,
+  type Animator, type ChimneySpec, type Kit, type LetterStyle, type ShopfrontItem, type StoreySpec, type WallOpening,
 } from '../architecture/kit';
+import type { SeededRandom } from '../core/random';
 import type { MaterialId } from '../materials';
 import { propKind, trunkStack, type DisplayTheme } from '../props/displays';
 import { dressWindow } from '../props/dioramas';
@@ -63,15 +64,37 @@ export function createFiller(o: FillerOptions): ShopModule {
   };
 }
 
+type Style = 'brick' | 'tudor' | 'magpie' | 'stucco' | 'brick-tudor';
+
+/** Opening plan for one upper storey (facade x from the left edge). */
+function upperOpenings(rng: SeededRandom, w: number, h: number, style: Style, top: boolean): { openings: WallOpening[]; windows: WallOpening[] } {
+  const openings: WallOpening[] = [];
+  const timbered = style === 'tudor' || style === 'magpie' || style === 'brick-tudor';
+  const n = Math.max(1, Math.min(5, Math.round(w / (timbered ? 2.0 : 1.75))));
+  const slot = (w - 0.5) / n;
+  const ww = timbered ? Math.min(slot - 0.38, rng.range(0.9, 1.25)) : Math.min(slot - 0.42, rng.range(0.78, 0.98));
+  const hh = timbered ? Math.min(h - 1.25, rng.range(1.05, 1.3)) : Math.min(h - 1.15, top ? rng.range(1.1, 1.3) : rng.range(1.45, 1.7));
+  const y0 = timbered ? rng.range(0.82, 0.95) : rng.range(0.78, 0.9);
+  for (let k = 0; k < n; k++) {
+    const cx = 0.25 + slot * (k + 0.5) + rng.range(-0.05, 0.05);
+    const wk = Math.max(0.5, ww + rng.range(-0.05, 0.05));
+    const kind = rng.chance(timbered ? 0.03 : 0.08) ? 'blind' : rng.chance(0.04) ? 'boarded' : 'window';
+    openings.push({ kind, x: cx - wk / 2, y: y0 + rng.range(-0.05, 0.05), width: wk, height: hh + rng.range(-0.06, 0.04) });
+  }
+  return { openings, windows: openings.filter((o) => o.kind === 'window') };
+}
+
 function buildFiller(kit: Kit, o: FillerOptions, name: string): ShopBuild {
   const rng = kit.useRng(o.seed);
   const M = kit.mats;
   const w = o.frontage;
+  const depth = o.depth ?? 7.5;
   const t = o.trade;
   const paint = rng.pick(t.paints);
   const fasciaColor = rng.pick(t.fascia);
-  const style = rng.pick(['brick', 'brick', 'tudor', 'tudor', 'stucco'] as const);
-  const nUp = w < 4 ? rng.int(1, 2) : rng.int(1, 3);
+  const style: Style = rng.pick(['brick', 'brick', 'tudor', 'tudor', 'tudor', 'stucco', 'stucco', 'brick-tudor', 'magpie'] as const);
+  const timbered = style === 'tudor' || style === 'magpie' || style === 'brick-tudor';
+  const nUp = w < 3.2 ? rng.int(2, 3) : rng.pick([2, 3, 3, 3, 4]);
   const steps = rng.int(1, 2);
   const floor = steps * 0.16;
 
@@ -81,78 +104,151 @@ function buildFiller(kit: Kit, o: FillerOptions, name: string): ShopBuild {
       : w < 5.2 ? (rng.chance(0.5) ? [{ kind: 'bay', width: 2, panes: [2, 3] }, { kind: 'door' }] : [{ kind: 'door' }, { kind: 'window', width: 2, panes: [3, 3] }])
         : w < 7.2 ? (rng.chance(0.5) ? [{ kind: 'window', width: 1.6 }, { kind: 'door' }, { kind: 'window', width: 1.6 }] : [{ kind: 'bay', width: 2.6, facets: 5 }, { kind: 'door', fanlight: true }])
           : [{ kind: 'bay', width: 2.4 }, { kind: 'door', fanlight: rng.chance(0.5) }, { kind: 'bay', width: 2.4 }];
-  const groundH = rng.range(3.7, 4.0);
+  const groundH = rng.range(3.7, 4.05);
   const sf = planShopfront(kit, w, {
     height: groundH, items, name, sub: w > 5.5 ? t.sub : undefined, letterStyle: t.letter, fasciaColor, paint,
     floor, wear: rng.range(0.15, 0.5), interiorGlow: rng.pick([0xffb066, 0xffc27a, 0xffa860]),
   });
 
-  // Walling for the upper storeys
-  const brickTint = rng.pick([0xffffff, 0xf0c0b0, 0xc89080, 0xa8a8a8]);
-  const upperMat = style === 'brick' ? M.tinted('brick', brickTint) : style === 'tudor' ? M.get('plaster') : M.tinted('plaster', rng.pick([0xf4e0c0, 0xd8e4d8, 0xe8d0d8, 0xd8dcec]));
+  // ---- Walling (a small fixed palette so materials — and draw calls — are shared street-wide)
+  const brickTint = rng.pick(BRICK_TINTS);
+  const brick = M.tinted('brick', brickTint);
+  const limewash = M.tinted('plaster', rng.pick(LIMEWASH), 'limewash');
+  const stucco = M.tinted('plaster', rng.pick(STUCCO), 'stucco');
+  const upperMat = style === 'brick' ? brick : style === 'stucco' ? stucco : limewash;
   const upperWS = style === 'brick' ? M.worldSize('brick') : M.worldSize('plaster');
-  const winW = Math.min(1.0, (w - 0.8) / Math.max(1, Math.round(w / 2.2)) - 0.35);
-  const nWin = Math.max(1, Math.round(w / 2.2));
-  const upperBay = w > 4.2 && rng.chance(0.4);
-  const storeys: StoreySpec[] = [{ height: groundH, material: style === 'brick' ? M.tinted('brick', brickTint) : M.tinted('plaster', 0xd8d0c0, 'ground'), worldSize: upperWS, openings: sf.openings, lean: [rng.range(0.2, 0.6), rng.range(-0.3, 0.3)] }];
+  const groundMat = style === 'brick' || style === 'brick-tudor' ? brick : style === 'stucco' ? stucco : M.tinted('plaster', 0xd8d0c0, 'ground');
+  // Honey-toned oak framing (sometimes painted in the shop colour; a rare dark "magpie" house for contrast).
+  const honey = M.tinted('oak', 0xffd49a, 'honey');
+  const timberMat = style === 'magpie' ? M.get('paint-charcoal') : rng.chance(0.25) ? M.get(paint) : honey;
+
+  // ---- Storeys: jetties and a compounding lean toward the street, capped so the
+  // street's sky never closes completely (≤ ~2.5 m of overhang at the eaves).
+  const rollDir = rng.chance(0.5) ? -1 : 1;
+  const storeys: StoreySpec[] = [{
+    height: groundH, material: groundMat, worldSize: style === 'brick' || style === 'brick-tudor' ? M.worldSize('brick') : upperWS,
+    openings: sf.openings, lean: [rng.range(0.3, 0.8), rng.range(-0.15, 0.15)],
+  }];
+  const windowsByStorey: WallOpening[][] = [[]];
+  let reach = 0, tilt = THREE.MathUtils.degToRad(storeys[0].lean![0] * 0.3);
+  const oriel = w > 4.0 && rng.chance(timbered ? 0.5 : 0.35) ? rng.int(1, Math.min(2, nUp - 1)) : 0;
   for (let i = 0; i < nUp; i++) {
-    const h = rng.range(2.8, 3.15) - i * 0.1;
-    const openings = [];
-    if (i === 0 && upperBay) {
-      openings.push({ kind: 'void' as const, x: w / 2 - 1.1, y: 0.75, width: 2.2, height: 1.55 });
-    } else {
-      for (let k = 0; k < nWin; k++) {
-        const cx = (w * (k + 0.5)) / nWin;
-        openings.push({ kind: 'window' as const, x: cx - winW / 2, y: 0.85, width: winW, height: Math.min(1.6, h - 1.25) });
-      }
+    const top = i === nUp - 1;
+    const h = rng.range(2.75, 3.15) - i * 0.08;
+    let jetty = timbered ? rng.range(0.3, 0.52) : style === 'stucco' && i === 0 && rng.chance(0.4) ? 0.14 : 0;
+    let pitch = timbered ? rng.range(1.2, 2.4) : rng.range(0.5, 1.3);
+    // Budget the overhang: jetties + lean displacement of this storey's head.
+    const extra = jetty + h * Math.sin(tilt + THREE.MathUtils.degToRad(pitch));
+    if (reach + extra > 2.5) { jetty *= 0.4; pitch *= 0.3; }
+    tilt += THREE.MathUtils.degToRad(pitch);
+    reach += jetty + h * Math.sin(tilt);
+    let { openings, windows } = upperOpenings(rng, w, h, style, top);
+    if (i + 1 === oriel) {
+      // An oriel window on carved brackets replaces the middle of this storey's fenestration.
+      openings = openings.filter((op) => op.x + op.width < w / 2 - 1.25 || op.x > w / 2 + 1.25);
+      openings.push({ kind: 'void', x: w / 2 - 1.1, y: 0.75, width: 2.2, height: 1.55 });
+      windows = openings.filter((op) => op.kind === 'window');
     }
+    windowsByStorey.push(windows);
     storeys.push({
-      height: h, material: upperMat, worldSize: upperWS, openings,
-      jetty: style === 'tudor' ? rng.range(0.28, 0.45) : 0,
-      timber: style === 'tudor',
-      timberMaterial: style === 'tudor' && rng.chance(0.35) ? M.get(paint) : undefined,
-      lean: [rng.range(0.8, 2.2), rng.range(-0.7, 0.7)],
+      height: h, material: style === 'brick-tudor' ? limewash : upperMat, worldSize: upperWS, openings,
+      jetty, timber: timbered, timberMaterial: timberMat,
+      lean: [pitch, rollDir * rng.range(0, 0.22)],
     });
   }
 
-  const gable = w < 6.2 && rng.chance(0.65);
+  // ---- Roof: tall front gables on narrow houses, eaves with dormers on wide ones
+  const gable = w < 6.6 && rng.chance(timbered ? 0.7 : 0.45);
+  const chimneys: ChimneySpec[] = gable
+    ? [{ x: rng.range(-0.25, 0.25) * w, zf: rng.range(0.6, 0.85), flues: rng.int(2, 4), height: rng.range(1.3, 2.4) }]
+    : [
+      { x: (rng.chance(0.5) ? -1 : 1) * (w / 2 - 0.55), zf: rng.range(0.35, 0.6), flues: rng.int(2, 5), height: rng.range(1.2, 2.6) },
+      ...(w > 4.2 && rng.chance(0.55) ? [{ x: rng.range(-0.2, 0.2) * w, zf: rng.range(0.55, 0.75), flues: rng.int(1, 3), height: rng.range(0.9, 1.9) }] : []),
+    ];
   const house = buildTownhouse(kit, {
-    name: o.seed, width: w, depth: o.depth ?? 7.5, storeys,
-    side: style === 'brick' ? M.tinted('brick', brickTint) : 'brick',
+    name: o.seed, width: w, depth, storeys,
+    side: style === 'brick' || style === 'brick-tudor' ? brick : 'brick',
     trim: M.get(paint),
     roof: {
-      kind: gable ? 'gable' : 'eaves', pitch: rng.range(46, 56),
-      dormers: gable ? 0 : w > 5 ? rng.int(1, 2) : rng.int(0, 1),
-      chimneys: gable ? [{ x: 0, zf: 0.75 }] : [{ x: -w / 2 + 0.7, zf: 0.5 }, ...(rng.chance(0.5) ? [{ x: w / 2 - 0.7, zf: 0.5 }] : [])],
-      gableMaterial: style === 'tudor' ? M.get('plaster') : upperMat, gableWorldSize: upperWS,
+      kind: gable ? 'gable' : 'eaves', pitch: gable ? rng.range(52, 62) : rng.range(45, 56),
+      overhang: gable ? 0.22 : 0.32,
+      dormers: gable ? 0 : w > 5.2 ? rng.int(1, 2) : w > 3.6 ? rng.int(0, 1) : 0,
+      chimneys,
+      gableMaterial: timbered ? limewash : upperMat, gableWorldSize: upperWS,
+      gableTimber: timbered ? timberMat : undefined,
+      fretwork: rng.chance(0.6),
     },
   });
 
   const ground = house.storeys[0];
   const built = sf.build(ground);
-  const animators = [];
+  const animators: Animator[] = [];
   built.displays.forEach((d, i) => animators.push(...dressWindow(kit, d, t.theme, rng, { floatingBroom: t.id === 'quidditch' && i === 0 })));
 
-  if (upperBay) {
+  // ---- Upper-storey dressing: oriel, shutters, window boxes, tie-rod anchors
+  if (oriel) {
     const bay = buildBayWindow({
       width: 2.2, height: 1.45, projection: 0.5, sill: 0, facets: 5, panes: [2, 3], frame: M.get(paint), glass: M.get('glass'),
-      stone: M.get('sandstone'), interior: M.interior('plaster', 0xffb878, 0.45), corbels: 3, corbelMaterial: M.get('oak'),
+      stone: timbered ? M.get('oak') : M.get('sandstone'), interior: M.interior('plaster', 0xffb878, 0.45), corbels: 3, corbelMaterial: M.get('oak'),
     });
     bay.group.position.set(0, 0.8, 0);
-    house.storeys[1].add(bay.group);
+    house.storeys[oriel].add(bay.group);
+  }
+  const shutters = !timbered && rng.chance(0.55) ? M.get(rng.pick(['paint-emerald', 'paint-indigo', 'paint-oxblood', paint] as const)) : null;
+  const boxes = rng.chance(0.7);
+  const flowers = [M.get('paint-magenta'), M.get('paint-mustard'), M.get('paint-cream')];
+  const leaves = M.get('paint-emerald');
+  for (let i = 1; i < house.storeys.length; i++) {
+    const anchor = new GeometryBucket();
+    for (const win of windowsByStorey[i]) {
+      const cx = win.x + win.width / 2 - w / 2;
+      if (shutters) {
+        // Louvred shutters folded back against the wall either side of the window.
+        for (const sx of [-1, 1]) {
+          const sw = win.width / 2 - 0.02;
+          const ang = sx * rng.range(0.05, 0.3);
+          const hx = cx + sx * (win.width / 2 + 0.1);
+          const m = new THREE.Matrix4().makeTranslation(hx, win.y + win.height / 2 + 0.03, 0.03)
+            .multiply(new THREE.Matrix4().makeRotationY(ang))
+            .multiply(new THREE.Matrix4().makeTranslation(sx * sw / 2, 0, 0.018));
+          anchor.add(shutters, chamferBox(sw, win.height, 0.035, 0.008), m);
+          for (let k = 1; k < 3; k++) anchor.add(shutters, chamferBox(sw - 0.06, 0.05, 0.025, 0.006), m.clone().multiply(new THREE.Matrix4().makeTranslation(0, -win.height / 2 + (win.height * k) / 3, 0.025)));
+        }
+      }
+      if (boxes && i < house.storeys.length - 1 && rng.chance(0.75)) {
+        const bw = win.width + 0.08;
+        anchor.box(M.get('oak'), bw, 0.17, 0.2, 0.015, { x: cx, y: win.y - 0.22, z: 0.11 }, undefined, M.worldSize('oak'));
+        for (let k = 0; k < Math.round(bw / 0.09); k++) {
+          const fx = cx - bw / 2 + 0.05 + k * 0.09 + rng.range(-0.02, 0.02);
+          const r = rng.range(0.045, 0.075);
+          anchor.add(rng.chance(0.55) ? leaves : rng.pick(flowers), new THREE.IcosahedronGeometry(r, 0), new THREE.Matrix4().makeTranslation(fx, win.y - 0.12 + rng.range(0, 0.06), 0.11 + rng.range(-0.06, 0.06)));
+        }
+      }
+    }
+    // Iron tie-rod anchor plates at each floor line on masonry
+    if (!timbered && style !== 'stucco' && rng.chance(0.6)) {
+      for (const sx of [-1, 1]) {
+        const x = sx * (w / 2 - 0.45);
+        const rot = rng.range(-0.3, 0.3);
+        anchor.box(M.get('iron'), 0.42, 0.04, 0.03, 0.008, { x, y: 0.45, z: 0.015 }, new THREE.Euler(0, 0, Math.PI / 4 + rot));
+        anchor.box(M.get('iron'), 0.42, 0.04, 0.03, 0.008, { x, y: 0.45, z: 0.015 }, new THREE.Euler(0, 0, -Math.PI / 4 + rot));
+        anchor.add(M.get('iron'), new THREE.CylinderGeometry(0.035, 0.035, 0.05, 8).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(x, 0.45, 0.04));
+      }
+    }
+    house.storeys[i].add(anchor.build(`filler-dress-${i}`));
   }
 
   // Awning for parlours and tea rooms
   if (t.awning) ground.add(stripedAwning(kit, w - 0.7, t.awning, groundH - 1.0));
 
-  // Swinging bracket sign on the first floor
-  if (rng.chance(0.75) && house.storeys[1]) {
+  // Swinging bracket sign on the first floor (clear of the gas lamps below)
+  if (rng.chance(0.8) && house.storeys[1]) {
     const sign = buildHangingSign(kit, {
-      armLength: 1.1,
-      board: { width: 0.75, height: 0.5, lettering: { text: t.sign, ground: fasciaColor, style: t.letter, wear: 0.3, seed: `${o.seed}-sign` }, frame: M.get(paint) },
+      armLength: 0.95,
+      board: { width: 0.7, height: 0.48, lettering: { text: t.sign, ground: fasciaColor, style: t.letter, wear: 0.3, seed: `${o.seed}-sign` }, frame: M.get(paint) },
     });
     const sx = rng.chance(0.5) ? -1 : 1;
-    sign.group.position.set(sx * (w / 2 - 0.35), 1.0, 0.02);
+    sign.group.position.set(sx * (w / 2 - 0.3), 1.3, 0.02);
     house.storeys[1].add(sign.group);
     animators.push(sign);
   }
@@ -165,6 +261,10 @@ function buildFiller(kit: Kit, o: FillerOptions, name: string): ShopBuild {
   mergeStatic(house.group, `${o.seed}-static`);
   return { group: house.group, doors: built.doors, animators };
 }
+
+const BRICK_TINTS = [0xffffff, 0xffd8c0, 0xf0b090, 0xe8c8a8];
+const LIMEWASH = [0xfff0d8, 0xf8e4c0, 0xfce8cc];
+const STUCCO = [0xffe8c0, 0xe0f0d8, 0xf8dce0, 0xdce4f8];
 
 /** Sloped, striped canvas awning with a scalloped valance. */
 export function stripedAwning(kit: Kit, width: number, [c1, c2]: [string, string], y: number): THREE.Group {

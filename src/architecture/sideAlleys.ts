@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SeededRandom } from '../core/random';
 import { withBaseGrime, withInstanceUvJitter, type MaterialLibrary } from '../materials';
 import { GeometryBucket, chamferBox, mergeStatic, normalizeForMerge } from './kit/geometry';
+import { corbelGeometry } from './kit/bay';
 import { buildWall, type WallMaterials, type WallOpening } from './kit/wall';
 import { createFrame, type StreetLayout } from './street';
 
@@ -44,10 +45,25 @@ function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary): { group: TH
   const f = createFrame();
 
   const sootyBrick = withBaseGrime(lib.get('brick'), { height: 2.2, strength: 0.9, groundY: S.frame(10).y });
-  (sootyBrick as THREE.MeshStandardMaterial).color.setRGB(0.5, 0.47, 0.45);
+  (sootyBrick as THREE.MeshStandardMaterial).color.setRGB(0.36, 0.34, 0.34);
   const mats: WallMaterials = { wall: sootyBrick, stone: lib.get('sandstone'), timber: lib.get('oak'), door: lib.get('paint-charcoal'), iron: lib.get('iron'), glass: lib.get('glass') };
   const W = layout.widthAtS(layout.knockturn.s);
   const H = 8.5;
+  // Cobwebs strung across corners of the gate and under the jetties (one merged, alpha-tested mesh).
+  const webs: THREE.BufferGeometry[] = [];
+  const wr = new SeededRandom('knockturn-webs');
+  const webAt = (s: number, d: number, yAbs: number, size: number, yaw: number, roll: number) => {
+    S.frame(s, f);
+    const g = new THREE.PlaneGeometry(size, size);
+    g.rotateZ(roll).rotateY(yaw + Math.atan2(f.tx, f.tz));
+    g.translate(f.x + f.nx * d, yAbs, f.z + f.nz * d);
+    webs.push(normalizeForMerge(g));
+  };
+  const grimPlaster = withBaseGrime(lib.get('plaster'), { height: 2.0, strength: 0.6, groundY: S.frame(10).y + 4.5 });
+  (grimPlaster as THREE.MeshStandardMaterial).color.setRGB(0.3, 0.31, 0.28);
+  const darkOak = lib.get('oak').clone();
+  darkOak.color.setRGB(0.35, 0.3, 0.28);
+  darkOak.name = 'oak-sooty';
 
   // Walls on both sides of the lane, starting where they meet the main building line.
   for (const side of [-1, 1]) {
@@ -77,6 +93,29 @@ function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary): { group: TH
       wall.matrixAutoUpdate = false;
       wall.matrix.makeBasis(xAxis, new THREE.Vector3(0, 1, 0), zAxis).setPosition(origin.x, base, origin.z);
       group.add(wall);
+      // Overhanging upper storey: oversailing 0.5 m into the lane on a sooty bressumer and
+      // brackets, so the strip of sky between the eaves pinches to a crack.
+      const lenU = len + (li === 0 ? 0.25 : 0);
+      const upY = 5.4;
+      // cobwebs in the corner under the jetty
+      for (let sw = (li === 0 ? Math.max(a, 2.5) : a) + 0.6; sw < b - 0.5; sw += wr.range(2.0, 3.4)) {
+        const size = wr.range(0.45, 0.75);
+        webAt(sw, side * (hw + 0.02 - size / 2), base + upY - 0.2 - size / 2, size, 0, side > 0 ? 0 : -Math.PI / 2);
+      }
+      const over = 0.5;
+      const upper = buildWall({
+        name: `knockturn-upper-${side}-${li}`, length: lenU, height: H + 0.8 - upY, thickness: 0.3, wallWorldSize: lib.recipe('plaster').worldSize, plinth: false, top: 'cornice',
+        openings: li === 0
+          ? [{ kind: 'boarded', x: 1.2, y: 0.9, width: 0.7, height: 1.1 }, { kind: 'blind', x: lenU - 2.2, y: 0.8, width: 0.8, height: 1.2 }]
+          : [{ kind: 'blind', x: 2.0, y: 0.8, width: 0.7, height: 1.1 }],
+        materials: { ...mats, wall: grimPlaster },
+      });
+      upper.position.set(0, upY, over - 0.05);
+      wall.add(upper);
+      const jb = new GeometryBucket();
+      jb.box(darkOak, lenU, 0.26, 0.3, 0.02, { x: lenU / 2, y: upY - 0.05, z: over + 0.05 });
+      for (let x = 0.5; x < lenU - 0.3; x += 1.6) jb.add(darkOak, corbelGeometry(over + 0.15, 0.7, 0.12), new THREE.Matrix4().makeTranslation(x, upY - 0.18, 0.2));
+      wall.add(jb.build('knockturn-jetty'));
     });
   }
 
@@ -93,7 +132,7 @@ function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary): { group: TH
 
   // Layered gloom: translucent black veils deepening toward the far end.
   const gloomMat = (a: number) => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: a, depthWrite: false, side: THREE.DoubleSide, fog: false });
-  [[5, 0.2], [7.5, 0.3], [10, 0.4], [12.5, 0.5], [15, 0.65], [17.5, 0.85]].forEach(([s, a]) => {
+  [[4.2, 0.18], [6, 0.26], [8, 0.36], [10, 0.46], [12.5, 0.58], [15, 0.72], [17.5, 0.9]].forEach(([s, a]) => {
     S.frame(s, f);
     const veil = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 + 0.5, 9), gloomMat(a));
     veil.position.set(f.x, f.y + 4.2, f.z);
@@ -107,6 +146,46 @@ function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary): { group: TH
   const sick = new THREE.PointLight(0x7fd08a, 2.2, 9, 2);
   sick.position.set(f.x + f.nx * 0.6, f.y + 2.6, f.z + f.nz * 0.6);
   group.add(sick);
+
+  for (const sd of [-1, 1]) {
+    S.frame(gateS, f);
+    const size = 0.5;
+    webAt(gateS + 0.04, sd * (hw - 0.03 - size / 2), f.y + 0.02 + 2.93 - size / 2, size, 0, sd > 0 ? 0 : -Math.PI / 2);
+  }
+  const web = new THREE.Mesh(mergeGeometries(webs)!, cobwebMaterial());
+  web.name = 'cobwebs';
+  web.renderOrder = 2;
+  group.add(web);
+
+  // A crooked, sinister hanging sign deep in the lane, and a sickly green lantern.
+  S.frame(7.2, f);
+  const sgnY = f.y + 3.1;
+  const bracket = new GeometryBucket();
+  const iron = lib.get('iron');
+  const wallPt = new THREE.Vector3(f.x - f.nx * (hw + 0.02), sgnY, f.z - f.nz * (hw + 0.02));
+  const inward = new THREE.Vector3(f.nx, 0, f.nz);
+  const armQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), inward);
+  bracket.add(iron, chamferBox(0.03, 0.03, 1.3, 0.005), new THREE.Matrix4().compose(wallPt.clone().addScaledVector(inward, 0.65), armQ, new THREE.Vector3(1, 1, 1)));
+  bracket.add(iron, chamferBox(0.025, 0.025, 0.8, 0.005), new THREE.Matrix4().compose(wallPt.clone().addScaledVector(inward, 0.3).add(new THREE.Vector3(0, -0.25, 0)), armQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.6, 0, 0))), new THREE.Vector3(1, 1, 1)));
+  group.add(bracket.build('knockturn-bracket'));
+  const board = new THREE.Mesh(chamferBox(0.04, 0.26, 1.1, 0.01), new THREE.MeshStandardMaterial({ map: makeSignTexture('CURSES & CURIOS', '#1a1612', '#7fa070'), roughness: 0.75, metalness: 0.1 }));
+  {
+    const uv = board.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    const nrm = board.geometry.getAttribute('normal') as THREE.BufferAttribute;
+    const pos = board.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) {
+      const sx = Math.sign(nrm.getX(i)) || 1;
+      uv.setXY(i, sx * pos.getZ(i) / 1.1 + 0.5, pos.getY(i) / 0.26 + 0.5);
+    }
+  }
+  board.position.copy(wallPt).addScaledVector(inward, 0.72).add(new THREE.Vector3(0, -0.2, 0));
+  board.quaternion.copy(armQ).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.09)));
+  board.castShadow = true;
+  group.add(board);
+  S.frame(12.5, f);
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.3, 6), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(0.45, 1, 0.5), emissiveIntensity: 2.2 }));
+  lantern.position.set(f.x + f.nx * (hw - 0.25), f.y + 2.7, f.z + f.nz * (hw - 0.25));
+  group.add(lantern);
 
   // The gate
   const gate = buildGate(lib, hw * 2 + 0.06);
@@ -212,12 +291,40 @@ function buildGate(lib: MaterialLibrary, span: number): { group: THREE.Group; le
   return { group, leaf: ajar };
 }
 
-function makeSignTexture(text: string): THREE.CanvasTexture {
+/** Procedural cobweb: radial threads and a sagging spiral, alpha-tested, faintly catching light. */
+function cobwebMaterial(): THREE.MeshStandardMaterial {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const rng = new SeededRandom('cobweb');
+  g.strokeStyle = 'rgba(235,235,225,0.85)';
+  g.lineWidth = 1.3;
+  const cx = 18, cy = 18; // anchored in a corner
+  const rays = 9;
+  const angles = Array.from({ length: rays }, (_, i) => (i / (rays - 1)) * (Math.PI / 2) + rng.range(-0.05, 0.05));
+  for (const a of angles) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * 250, cy + Math.sin(a) * 250); g.stroke(); }
+  g.lineWidth = 1;
+  for (let r = 22; r < 240; r += rng.range(11, 17)) {
+    g.beginPath();
+    angles.forEach((a, i) => {
+      const rr = r + rng.range(-3, 3);
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      if (i === 0) g.moveTo(x, y);
+      else { const pa = angles[i - 1]; const m = (a + pa) / 2; g.quadraticCurveTo(cx + Math.cos(m) * rr * 0.9, cy + Math.sin(m) * rr * 0.9, x, y); }
+    });
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ color: 0xcfcfc4, map: tex, alphaMap: tex, transparent: true, alphaTest: 0.08, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 });
+}
+
+function makeSignTexture(text: string, bg = '#2a2622', ink = '#b9a47f'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 232;
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, c.height);
-  grad.addColorStop(0, '#2a2622'); grad.addColorStop(1, '#14110f');
+  grad.addColorStop(0, bg); grad.addColorStop(1, '#14110f');
   g.fillStyle = grad; g.fillRect(0, 0, c.width, c.height);
   // pitting
   const rng = new SeededRandom('sign');
@@ -226,7 +333,7 @@ function makeSignTexture(text: string): THREE.CanvasTexture {
   g.font = 'bold 104px Georgia, "Times New Roman", serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#050403'; g.fillText(text, c.width / 2 + 3, c.height / 2 + 6);
-  g.fillStyle = '#b9a47f'; g.fillText(text, c.width / 2, c.height / 2 + 2);
+  g.fillStyle = ink; g.fillText(text, c.width / 2, c.height / 2 + 2);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;

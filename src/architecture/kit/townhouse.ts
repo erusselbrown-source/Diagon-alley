@@ -12,11 +12,12 @@
  */
 import * as THREE from 'three';
 import type { MaterialId } from '../../materials';
+import { SeededRandom } from '../../core/random';
 import type { Kit } from './context';
 import { GeometryBucket, PROFILES, extrudeProfile, mergeStatic } from './geometry';
 import { corbelGeometry } from './bay';
-import { buildRoof, type Roof, type RoofSpec } from './roof';
-import { buildTimberFrame, type Beam } from './timber';
+import { addTimberBeams, buildRoof, type Roof, type RoofSpec } from './roof';
+import { type Beam } from './timber';
 import { buildWall, type WallOpening } from './wall';
 
 export interface StoreySpec {
@@ -151,10 +152,10 @@ export function buildTownhouse(kit: Kit, spec: TownhouseSpec): Townhouse {
 
     const b = new GeometryBucket();
     if (st.timber) {
+      // Beams are baked into the storey's static geometry (metric UVs, no stretching; merges with
+      // the rest of the oak street-wide, and sags with the storey).
       const beams = Array.isArray(st.timber) ? st.timber : autoTimber(w, st.height, st.openings ?? []);
-      const frame = buildTimberFrame(beams, st.timberMaterial ? M.jitter('oak', st.timberMaterial) : M.jitter('oak'), -0.04);
-      frame.position.x = -w / 2;
-      g.add(frame);
+      addTimberBeams(b, beams, st.timberMaterial ?? oak, -w / 2, -0.04, M.worldSize('oak'), new SeededRandom(`${spec.name}-timber-${i}`));
     }
     if (jet > 0) {
       // Jetty: boarded soffit, joist ends, bressumer, carved brackets

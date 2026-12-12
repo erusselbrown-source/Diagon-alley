@@ -11,6 +11,24 @@ import * as THREE from 'three';
 import { GeometryBucket, chamferBox, extrudeProfile } from './geometry';
 import { buildWall } from './wall';
 import type { Kit } from './context';
+import type { Beam } from './timber';
+
+/** Bake half-timber beams (back face at z0, projecting +Z) into a bucket, with metric UVs and per-beam grain offsets. */
+export function addTimberBeams(b: GeometryBucket, beams: readonly Beam[], mat: THREE.Material, x0: number, z0: number, uvWorld: number, rng: { range(a: number, b: number): number }): void {
+  for (const bm of beams) {
+    const w = bm.width ?? 0.2, d = bm.depth ?? 0.12;
+    const dx = bm.b[0] - bm.a[0], dy = bm.b[1] - bm.a[1];
+    const len = Math.hypot(dx, dy) + w * 0.5;
+    if (len < 0.05) continue;
+    const g = chamferBox(len, w, d, Math.min(0.025, w * 0.15), uvWorld);
+    const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+    const du = rng.range(0, 3), dv = rng.range(0, 3);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + du, uv.getY(i) + dv);
+    const m = new THREE.Matrix4().makeRotationZ(Math.atan2(dy, dx))
+      .setPosition(x0 + (bm.a[0] + bm.b[0]) / 2, (bm.a[1] + bm.b[1]) / 2, z0 + d / 2);
+    b.add(mat, g, m);
+  }
+}
 
 export interface ChimneySpec {
   /** Across the frontage, metres from centre. */
@@ -37,6 +55,8 @@ export interface RoofSpec {
   sideWorldSize?: number;
   /** Decorative fretted bargeboards on the front gable. */
   fretwork?: boolean;
+  /** Half-timber the front gable (king post, collar, raking struts) in this material. */
+  gableTimber?: THREE.Material;
 }
 
 export interface Roof {
@@ -225,6 +245,21 @@ export function buildRoof(kit: Kit, w: number, depth: number, spec: RoofSpec): R
     const uv = g.getAttribute('uv') as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / gws, uv.getY(i) / gws);
     b.add(gm, g);
+    if (spec.gableTimber) {
+      // Collar, king post and raking struts framing the attic window; ends kept inside the rakes.
+      const yc = hy + hw * 2.8 + 0.12;
+      const half = (ridgeY - yc) / tp - 0.12;
+      const beams: Beam[] = [
+        { a: [-a + 0.12, 0.1], b: [a - 0.12, 0.1], width: 0.18 },
+        { a: [-half, yc], b: [half, yc], width: 0.16 },
+        { a: [0, yc], b: [0, ridgeY - 0.35], width: 0.15 },
+        { a: [-hw - 0.14, 0.18], b: [-hw - 0.14, yc], width: 0.13 },
+        { a: [hw + 0.14, 0.18], b: [hw + 0.14, yc], width: 0.13 },
+      ];
+      const xt = half * 0.8;
+      if (xt > hw + 0.25 && a - 0.45 > xt) for (const sx of [-1, 1]) beams.push({ a: [sx * (a - 0.45), 0.18], b: [sx * xt, yc - 0.05], width: 0.12 });
+      addTimberBeams(b, beams, spec.gableTimber, 0, 0.0, M.worldSize('oak'), kit.rng);
+    }
     b.add(M.get('glass'), new THREE.PlaneGeometry(hw * 2, hw * 2.6), new THREE.Matrix4().makeTranslation(0, hy + hw * 1.3, -0.12));
     b.add(M.interior('plaster'), new THREE.BoxGeometry(hw * 2 + 0.1, hw * 2.8, 0.8).translate(0, hy + hw * 1.3, -0.55));
     b.box(M.get('sandstone'), hw * 2 + 0.2, 0.07, 0.2, 0.015, { x: 0, y: hy - 0.035, z: 0.04 });
