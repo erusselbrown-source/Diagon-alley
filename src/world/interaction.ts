@@ -194,17 +194,17 @@ export function installExploration(d: ExplorationDeps): Exploration {
     toast: (text, color) => overlay.toast(text, color),
     sparkle: (at, colors, count, speed) => wand.burst(at, colors, count, speed),
     darkness: (s) => overlay.darkness(s),
-    collect(id, at) {
+    collect(id, at, label) {
       if (found.has(id)) return;
       found.add(id);
       ducksFound++;
-      overlay.setCounter(`★ Golden Ducks ${ducksFound} / ${ducksTotal}`);
+      overlay.setCounter(`★ Treasures ${ducksFound} / ${ducksTotal}`);
       if (ducksFound < ducksTotal) {
         audio.play('chime', at);
-        overlay.toast(`A Golden Duck! (${ducksFound} of ${ducksTotal})`, 'rgba(255,198,64,0.9)');
+        overlay.toast(`${label ?? 'A Golden Duck!'} (${ducksFound} of ${ducksTotal})`, 'rgba(255,198,64,0.9)');
       } else {
         audio.play('fanfare', at);
-        overlay.toast('All seven Golden Ducks! You’d make a fine prankster.', 'rgba(255,198,64,0.95)');
+        overlay.toast(`All ${ducksTotal} hidden treasures found! You’d make a fine prankster.`, 'rgba(255,198,64,0.95)');
         wand.burst(at.clone().add(new THREE.Vector3(0, 0.6, 0)), [new THREE.Color(0xffc640), new THREE.Color(0xff4fd0), new THREE.Color(0x7af0c0)], 220, 3.2);
         if (wheezesBox) wand.fireworks(new THREE.Vector3(0, 12.5, -2.5).applyMatrix4(wheezesBox.m), 10);
       }

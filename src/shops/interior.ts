@@ -35,7 +35,8 @@ export interface RoomSpec {
 
 export type SfxName =
   | 'ding' | 'kaching' | 'boing' | 'squeak' | 'whoopee' | 'pop' | 'laugh' | 'honk' | 'jingle'
-  | 'thunderlet' | 'chime' | 'fanfare' | 'whistle' | 'crank' | 'swish' | 'puff' | 'creak';
+  | 'thunderlet' | 'chime' | 'fanfare' | 'whistle' | 'crank' | 'swish' | 'puff' | 'creak'
+  | 'hoot' | 'flap' | 'thud';
 
 /** What an interactable may do to the world. Positions are WORLD space. */
 export interface InteractionFx {
@@ -43,8 +44,8 @@ export interface InteractionFx {
   toast(text: string, color?: string): void;
   sparkle(at: THREE.Vector3, colors?: THREE.Color[], count?: number, speed?: number): void;
   darkness(seconds: number): void;
-  /** A hidden collectible was found. */
-  collect(id: string, at: THREE.Vector3): void;
+  /** A hidden collectible was found (`label` names it in the toast; default a Golden Duck). */
+  collect(id: string, at: THREE.Vector3, label?: string): void;
   /** Toggle the shop's music (returns true if now playing). */
   music(): boolean;
 }

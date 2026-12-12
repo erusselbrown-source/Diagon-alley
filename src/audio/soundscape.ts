@@ -560,6 +560,9 @@ export class Soundscape {
       }
       case 'puff': this.noiseBurst(p, this.pink, now, 0.02, 0.3, 0.2, [this.filter('lowpass', 900)]); break;
       case 'creak': this.creak(pos, 1.2); break;
+      case 'hoot': this.owl(pos); break;
+      case 'flap': for (let i = 0; i < 5; i++) this.noiseBurst(p, this.pink, now + i * 0.11 + rng.range(0, 0.02), 0.01, 0.07, 0.22, [this.filter('bandpass', rng.range(500, 900), 0.9)]); break;
+      case 'thud': this.tone(p, 'sine', 140, 45, now, 0.002, 0.25, 0.5); this.noiseBurst(p, this.brown, now, 0.002, 0.12, 0.4, [this.filter('lowpass', 600)]); this.noiseBurst(p, this.white, now + 0.01, 0.001, 0.04, 0.15, [this.filter('bandpass', 2400, 3)]); break;
     }
   }
 
