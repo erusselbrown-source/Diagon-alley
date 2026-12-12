@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { buildHangingSign, buildTownhouse, mergeStatic, planShopfront, sagStorey } from '../architecture/kit';
 import { dressWindow } from '../props/dioramas';
+import { buildOllivandersInterior } from './interiors/ollivandersInterior';
 import type { ShopModule } from './index';
 
 export const OLLIVANDERS: ShopModule = {
@@ -22,9 +23,9 @@ export const OLLIVANDERS: ShopModule = {
     const floor = 0.32;
     const sf = planShopfront(kit, w, {
       height: 3.85,
-      items: [{ kind: 'bay', width: 2.35, projection: 0.55, panes: [2, 4], facets: 5 }, { kind: 'door', width: 0.92, glazed: false }],
-      name: 'OLLIVANDERS', sub: 'Makers of Fine Wands since 382 B.C.', letterStyle: 'gold', fasciaColor: '#121a34',
-      paint: navy, muntin: M.tinted('oak', 0x5a5a6a, 'dark-muntin'), floor, wear: 0.7, interiorGlow: 0xd89a50, interior: 'oak',
+      items: [{ kind: 'bay', width: 2.35, projection: 0.55, panes: [2, 4], facets: 5 }, { kind: 'door', width: 0.92, glazed: false, openable: true }],
+      name: 'OLLIVANDERS', sub: 'Wandmakers of Very Long Standing', letterStyle: 'gold', fasciaColor: '#141d3c',
+      paint: navy, muntin: M.tinted('oak', 0x5a5a6a, 'dark-muntin'), floor, wear: 0.62, interiorGlow: 0xffb060, interior: 'oak',
     });
     const house = buildTownhouse(kit, {
       name: 'ollivanders', width: w, depth: 8, side: 'brick', trim: navy,
@@ -76,7 +77,12 @@ export const OLLIVANDERS: ShopModule = {
     sign.group.position.set(w / 2 - 0.32, 1.25, 0.02);
     house.storeys[1].add(sign.group);
 
+    // ---- Walk-in shop behind the door ---------------------------------------------
+    const d0 = built.doors[0];
+    const interior = buildOllivandersInterior(kit, kit.useRng('ollivanders-interior'), { x: d0?.x ?? 1.21, leaves: d0?.leaves ?? [] });
+    house.group.add(interior.group);
+
     mergeStatic(house.group, 'ollivanders-static');
-    return { group: house.group, doors: built.doors, animators: [sign, ...animators] };
+    return { group: house.group, doors: built.doors, animators: [sign, ...animators], interior };
   },
 };
