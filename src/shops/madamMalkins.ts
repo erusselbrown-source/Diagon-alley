@@ -69,9 +69,9 @@ export const MADAM_MALKINS: ShopModule = {
     const gold = M.memo('mk-ext-gold', () => new THREE.MeshStandardMaterial({ color: 0xf0c050, metalness: 1, roughness: 0.28, emissive: 0x5a3800, emissiveIntensity: 0.3 }));
     const sf = planShopfront(kit, W, {
       height: H0,
-      items: [{ kind: 'bay', width: 2, projection: 0.48, panes: [3, 4], facets: 5 }, { kind: 'door', width: 1.3, glazed: true, fanlight: true, openable: true }, { kind: 'bay', width: 2, projection: 0.48, panes: [3, 4], facets: 5 }],
-      name: "MADAM MALKIN'S", sub: 'Robes for All Occasions', letterStyle: 'gold', fasciaColor: '#4a1240',
-      paint: mauve, muntin: gold, doorLeaf: plum, floor: FLOOR, wear: 0.08, interiorGlow: 0xffb8dc, interior: 'plaster', fasciaHeight: 0.6,
+      items: [{ kind: 'bay', width: 2, projection: 0.48, panes: [2, 3], facets: 3 }, { kind: 'door', width: 1.3, glazed: true, fanlight: true, openable: true }, { kind: 'bay', width: 2, projection: 0.48, panes: [2, 3], facets: 3 }],
+      name: "MADAM MALKIN'S", sub: 'Robes for All Occasions', letterStyle: 'gold', fasciaColor: '#2e0828',
+      paint: mauve, muntin: plum, doorLeaf: plum, floor: FLOOR, wear: 0.02, interiorGlow: 0xffd2c0, interior: 'plaster', fasciaHeight: 0.7,
     });
     const up = (y: number, h: number, n: number, ww: number) => Array.from({ length: n }, (_, i) => ({ kind: 'window' as const, x: (W * (i + 0.5)) / n - ww / 2, y, width: ww, height: h }));
     const house = buildTownhouse(kit, {
@@ -92,22 +92,22 @@ export const MADAM_MALKINS: ShopModule = {
     const robes = [M.memo('mk-win-robe-a', () => { const m = M.get('velvet').clone(); m.color.set(0x2a6a5a); m.emissive = new THREE.Color(0x2a6a5a); m.emissiveIntensity = 0.3; m.side = THREE.DoubleSide; m.name = 'mk-win-robe-a'; return m; }),
       M.memo('mk-win-robe-b', () => { const m = M.get('velvet').clone(); m.color.set(0x5a2a9a); m.emissive = new THREE.Color(0x5a2a9a); m.emissiveIntensity = 0.3; m.side = THREE.DoubleSide; m.name = 'mk-win-robe-b'; return m; })];
     built.displays.forEach((d, i) => {
-      animators.push(...dressWindow(kit, d, 'robes', rng, { glow: 0xffb8dc }));
+      animators.push(...dressWindow(kit, d, 'robes', rng, { glow: 0xffd8b8 }));
       const { halfWidth, height } = d.bay.displaySize;
       const form = windowForm(kit, robes[i % 2]);
       form.position.set(i ? -0.25 : 0.25, 0, -0.5);
       form.rotation.y = i ? 0.35 : -0.35;
       d.anchor.add(form);
       const sw = new THREE.Mesh(swagDrape(halfWidth * 2 + 0.1, 0.42, Math.min(1.6, height - 0.2)), drape);
-      sw.position.set(0, height + 0.02, -0.12);
+      sw.position.set(0, height - 0.06, -0.02);
       d.anchor.add(sw);
       const tb = new GeometryBucket();
       for (const sx of [-1, 1]) {
-        tb.add(gold, lathe([[0, 0], [0.03, 0.01], [0.04, 0.08], [0.02, 0.12], [0.012, 0.16], [0.02, 0.18], [0, 0.2]], 12), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 0.2, -0.06));
-        tb.add(gold, new THREE.TorusGeometry(0.06, 0.012, 6, 16), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 0.98, -0.08));
+        tb.add(gold, lathe([[0, 0], [0.03, 0.01], [0.04, 0.08], [0.02, 0.12], [0.012, 0.16], [0.02, 0.18], [0, 0.2]], 12), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 0.3, 0.02));
+        tb.add(gold, new THREE.TorusGeometry(0.06, 0.012, 6, 16), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 1.06, 0.0));
       }
-      tb.add(gold, new THREE.CylinderGeometry(0.018, 0.018, halfWidth * 2 + 0.2, 10).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, height + 0.04, -0.12));
-      for (const sx of [-1, 1]) tb.add(gold, new THREE.SphereGeometry(0.04, 12, 8), new THREE.Matrix4().makeTranslation(sx * (halfWidth + 0.1), height + 0.04, -0.12));
+      tb.add(gold, new THREE.CylinderGeometry(0.018, 0.018, halfWidth * 2 + 0.2, 10).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, height - 0.04, -0.02));
+      for (const sx of [-1, 1]) tb.add(gold, new THREE.SphereGeometry(0.04, 12, 8), new THREE.Matrix4().makeTranslation(sx * (halfWidth + 0.1), height - 0.04, -0.02));
       d.anchor.add(tb.build('drape-trim'));
       // bolts of cloth fanned on the window floor
       if (!kit.instances.has('mk:bolt')) kit.instances.define('mk:bolt', new THREE.CylinderGeometry(0.06, 0.06, 0.5, 16).rotateZ(Math.PI / 2), M.display('velvet', 0.6), false);
@@ -159,10 +159,27 @@ export const MADAM_MALKINS: ShopModule = {
     // ---- The salon behind the double doors ---------------------------------------------------------
     const door = built.doors[0];
     const interior = buildMalkinsInterior(kit, kit.useRng('malkins-interior'), door?.leaves ?? [], {
-      XW: W / 2 - 0.3, ZB: -DEPTH + 0.3, ZP: -2.15, ZF: -0.3, DX: door?.x ?? 0, VX: 0.95, DW: 0.65, FL: FLOOR, CY: H0 - 0.18,
+      // The next building down the street (s ≈ 9.2) sits on the inside of the bend: its party
+      // wall cuts diagonally into this plot, so the salon's left lining follows it.
+      XW: W / 2 - 0.3, left: [-2.6, -2.08], ZB: -DEPTH + 0.3, ZP: -2.15, ZF: -0.3, DX: door?.x ?? 0, VX: 0.95, DW: 0.65, FL: FLOOR, CY: H0 - 0.18,
     });
     house.group.add(interior.group);
     void g2;
+
+    // ---- Swan-neck picture lamps lighting the fascia (one pooled light) ----------------------------
+    const lampB = new GeometryBucket();
+    const shade = M.glow(0xffd9a0, 2.6);
+    for (const x of [-W / 2 + 1.1, 0, W / 2 - 1.1]) {
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.32, 0.04), new THREE.Vector3(x, 0.46, 0.22), new THREE.Vector3(x, 0.4, 0.45), new THREE.Vector3(x, 0.26, 0.55)]);
+      lampB.add(gold, new THREE.TubeGeometry(curve, 16, 0.014, 6, false));
+      lampB.add(gold, new THREE.CylinderGeometry(0.05, 0.05, 0.02, 12).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(x, 0.32, 0.01));
+      lampB.add(gold, lathe([[0.02, 0.1], [0.07, 0.04], [0.09, 0], [0.085, -0.01], [0.02, 0.06]], 16), new THREE.Matrix4().makeRotationX(-0.5).setPosition(x, 0.2, 0.58));
+      lampB.add(shade, new THREE.SphereGeometry(0.035, 12, 8), new THREE.Matrix4().makeTranslation(x, 0.18, 0.6));
+    }
+    g1.add(lampB.build('fascia-lamps'));
+    interior.lights.push({ position: new THREE.Vector3(0, H0 + 0.1, 0.9), color: new THREE.Color(0xffc890), distance: 6.5, decay: 1.5, intensity: () => 5 });
+    // warm lamplight inside the two bow windows (pooled)
+    interior.lights.push({ position: new THREE.Vector3(0, FLOOR + 2.0, -0.7), color: new THREE.Color(0xffd0a8), distance: 5, decay: 1.6, intensity: () => 4 });
 
     mergeStatic(house.group, 'malkins-static');
     return { group: house.group, doors: built.doors, animators, interior };

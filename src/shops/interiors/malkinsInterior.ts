@@ -27,7 +27,7 @@ import { GeometryBucket, PROFILES, extrudeProfile, type Kit } from '../../archit
 import type { SeededRandom } from '../../core/random';
 import type { ShopInterior } from '../interior';
 import {
-  C, Room, V3, canvasTexture, damaskTexture, lathe, merge, parquetTexture, stripeTexture, tiledPlane,
+  C, Room, V3, at, mirrorTexture, weaveTexture, canvasTexture, damaskTexture, lathe, merge, parquetTexture, stripeTexture, tiledPlane,
   type RoomDims,
 } from './roomKit';
 
@@ -87,10 +87,15 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
   paperMat.emissiveMap = paperMat.map; paperMat.name = 'mk-paper';
   const ceilMat = M.memo('mk-ceiling', () => { const m = M.get('plaster').clone(); m.color.set(0xfff0dc); m.emissive = new THREE.Color(0xffe0c0); m.emissiveMap = m.map; m.emissiveIntensity = 0.14; m.name = 'mk-ceiling'; return m; });
   const wains = M.memo('mk-wainscot', () => { const m = M.get('paint-cream').clone(); m.emissive = new THREE.Color(0xfff0d8); m.emissiveMap = m.map; m.emissiveIntensity = 0.08; m.name = 'mk-wainscot'; return m; });
-  const velvet = M.tinted('velvet', 0xd06090, 'rose');
+  const velvet = M.tinted('velvet', 0xffb0c8, 'rose');
   const linen = M.tinted('plaster', 0xeadcc0, 'linen');
-  const mirrorMat = M.memo('mk-mirror', () => new THREE.MeshStandardMaterial({ color: 0xe8eef4, metalness: 1, roughness: 0.03, envMapIntensity: 1.6, emissive: 0x6a5a70, emissiveIntensity: 0.12 }));
-  const jewel = (hex: number) => M.memo(`mk-fab-${hex}`, () => { const m = M.get('velvet').clone(); m.color.set(hex); m.emissive = new THREE.Color(hex); m.emissiveIntensity = 0.12; m.name = `mk-fab-${hex}`; return m; });
+  const mirrorMat = M.memo('mk-mirror', () => { const t = mirrorTexture(); return new THREE.MeshStandardMaterial({ map: t, metalness: 0.55, roughness: 0.12, envMapIntensity: 1.3, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.32 }); });
+  const weave = weaveTexture('malkins-weave');
+  weave.repeat.set(4, 4);
+  /** Plain cloth in any colour (the library velvet is already red, so tints would all turn maroon). */
+  const cloth = (hex: number, glow = 0.14, side: THREE.Side = THREE.FrontSide) => M.memo(`mk-cloth-${hex}-${side}`, () => new THREE.MeshStandardMaterial({ color: hex, map: weave, roughness: 0.85, emissive: hex, emissiveIntensity: glow, side, name: `mk-cloth-${hex}` }) as THREE.MeshStandardMaterial) as THREE.MeshStandardMaterial;
+  const jewel = (hex: number) => cloth(hex);
+  const clothBase = M.memo('mk-cloth-white', () => new THREE.MeshStandardMaterial({ color: 0xffffff, map: weave, roughness: 0.85 }));
 
   room.shell({
     floor: floorMat, floorTile: 1.2, paper: paperMat, paperTile: 0.6, wainscot: wains, panel: cream, dado: 0.95,
@@ -98,27 +103,26 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
   });
   const rBack = room.walls.back!, rRight = room.walls.right!, rLeft = room.walls.left!;
   const rPartR = room.walls.partR!, rPartL = room.walls.partL!;
-  void rLeft;
 
   // ---- Instanced stock kinds ---------------------------------------------------------
   const inst = room.inst;
-  inst.define('bolt', new THREE.CylinderGeometry(0.5, 0.5, 1, 18).rotateX(Math.PI / 2), M.display('velvet', 0.45));
+  inst.define('bolt', new THREE.CylinderGeometry(0.5, 0.5, 1, 18).rotateX(Math.PI / 2), M.displayFrom('mk-cloth', clothBase, 0.45));
   inst.define('core', new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2), M.display('paint-cream', 0.35));
-  inst.define('fold', new THREE.BoxGeometry(1, 1, 1), M.display('velvet', 0.4));
+  inst.define('fold', new THREE.BoxGeometry(1, 1, 1), M.displayFrom('mk-cloth', clothBase, 0.45));
   const hatboxBase = M.memo('mk-hatbox-base', () => new THREE.MeshStandardMaterial({ map: stripeTexture('#ffffff', '#e8d8c8', 16, '#c8a050'), roughness: 0.7 }));
   inst.define('hatbox', merge(lathe([[0, 0], [0.5, 0], [0.5, 0.86], [0, 0.86]], 24), lathe([[0, 0.84], [0.53, 0.84], [0.53, 1], [0, 1]], 24)), M.displayFrom('mk-hatbox', hatboxBase, 0.45));
   inst.define('hat', merge(
     new THREE.CylinderGeometry(0.17, 0.17, 0.012, 24).translate(0, 0.006, 0),
     lathe([[0.09, 0], [0.075, 0.1], [0.05, 0.2], [0.025, 0.28], [0.005, 0.34], [0, 0.35]], 16),
-  ), M.display('velvet', 0.35));
-  inst.define('spool', merge(lathe([[0, 0], [0.5, 0], [0.5, 0.1], [0.36, 0.12], [0.36, 0.88], [0.5, 0.9], [0.5, 1], [0, 1]], 12)), M.display('velvet', 0.5));
+  ), M.displayFrom('mk-cloth', clothBase, 0.45));
+  inst.define('spool', merge(lathe([[0, 0], [0.5, 0], [0.5, 0.1], [0.36, 0.12], [0.36, 0.88], [0.5, 0.9], [0.5, 1], [0, 1]], 12)), M.displayFrom('mk-cloth', clothBase, 0.45));
   inst.define('button', new THREE.CylinderGeometry(0.5, 0.5, 0.25, 10), M.display('brass', 0.5));
   const robeHang = merge(
     lathe([[0, -1.32], [0.3, -1.32], [0.28, -1.0], [0.22, -0.55], [0.2, -0.2], [0.24, -0.08], [0.2, -0.02], [0.06, 0.0], [0, 0.0]], 16),
     new THREE.CapsuleGeometry(0.045, 0.62, 4, 8).rotateZ(0.18).translate(-0.24, -0.36, 0),
     new THREE.CapsuleGeometry(0.045, 0.62, 4, 8).rotateZ(-0.18).translate(0.24, -0.36, 0),
   ).scale(1, 1, 0.38);
-  inst.define('robe', robeHang, M.display('velvet', 0.4));
+  inst.define('robe', robeHang, M.displayFrom('mk-cloth', clothBase, 0.45));
   inst.define('hanger', merge(
     new THREE.TorusGeometry(0.035, 0.006, 6, 12, Math.PI * 1.4).rotateZ(-0.2).translate(0, 0.06, 0),
     new THREE.CylinderGeometry(0.008, 0.008, 0.46, 6).rotateZ(Math.PI / 2).translate(0, 0.0, 0),
@@ -127,9 +131,9 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
   // ---- Pigeon-hole fabric wall (back) -----------------------------------------------------
   {
     const b = new GeometryBucket();
-    const x0 = -XW + 0.12, x1 = 1.3, D = 0.42, z0 = ZB + 0.04;
+    const x0 = room.xl(ZB) + 0.1, x1 = 1.3, D = 0.42, z0 = ZB + 0.04;
     const base = FL + 0.85, top = FL + 3.3;
-    const cols = 11, rows = 7;
+    const cols = Math.round((x1 - x0) / 0.36), rows = 7;
     const cw = (x1 - x0) / cols, rh = (top - base) / rows;
     // cupboard plinth with panelled doors
     b.box(plum, x1 - x0, 0.85, D + 0.04, 0.012, { x: (x0 + x1) / 2, y: FL + 0.425, z: z0 + (D + 0.04) / 2 });
@@ -182,10 +186,10 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
       const n = rng.int(1, 2);
       for (let i = 0; i < n; i++) { const s = rng.range(0.32, 0.42) * (1 - i * 0.2); inst.put('hatbox', x + rng.range(-0.03, 0.03), y, z0 + 0.25, { x: s, y: s * 0.62, z: s }, P([0xffd0e0, 0xc8e8d8, 0xd8d0f8, 0xfff0c0, 0xffffff]), [0, rng.range(0, 6), 0]); y += s * 0.62; }
     }
-    room.blockers.push({ x0: -XW, x1: x1 + 0.05, z0: ZB, z1: z0 + D + 0.12 });
+    room.blockers.push({ x0: x0 - 0.3, x1: x1 + 0.05, z0: ZB, z1: z0 + D + 0.12 });
     // rolling library ladder leaning on the rail
     const lb = new GeometryBucket();
-    const lx = -1.05, footZ = z0 + D + 0.75, topY = top - 0.25, topZ = z0 + D + 0.14;
+    const lx = -1.35, footZ = z0 + D + 0.75, topY = top - 0.25, topZ = z0 + D + 0.14;
     const len = Math.hypot(topY - FL, footZ - topZ), tilt = Math.atan2(footZ - topZ, topY - FL);
     for (const sx of [-0.22, 0.22]) lb.box(oak, 0.05, len, 0.06, 0.01, { x: lx + sx, y: FL + (topY - FL) / 2, z: (footZ + topZ) / 2 }, new THREE.Euler(-tilt, 0, 0));
     for (let i = 1; i < 11; i++) {
@@ -219,7 +223,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
       geo.computeVertexNormals();
       return geo.translate(0, -h / 2, 0);
     };
-    const cMat = M.memo('mk-curtain', () => { const m = M.get('velvet').clone(); m.color.set(0xb8306a); m.side = THREE.DoubleSide; m.emissive = new THREE.Color(0x6a1838); m.emissiveIntensity = 0.25; m.name = 'mk-curtain'; return m; });
+    const cMat = cloth(0xc2386e, 0.22, THREE.DoubleSide);
     const leaves: THREE.Mesh[] = [];
     const lw = (x1 - x0) / 2 + 0.05;
     for (const sx of [-1, 1]) {
@@ -237,36 +241,48 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     room.blockers.push({ x0: x0 - 0.05, x1: XW, z0: ZB, z1: z + 0.25 });
   }
 
-  // ---- Robe rail + hat shelf (left wall) ------------------------------------------------------
+  // ---- Robe rail + hat shelf (left wall, which may run skewed) -----------------------------------
+  const railU0 = 0.95, railU1 = rLeft.len - 0.7, railV = 0.34;
   {
-    const b = new GeometryBucket();
-    const xr = -XW + 0.34, zA = ZP - 0.55, zB = ZB + 0.75, y = FL + 1.95;
-    b.add(brass, new THREE.CylinderGeometry(0.02, 0.02, zA - zB, 12).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(xr, y, (zA + zB) / 2));
-    for (const z of [zA, (zA + zB) / 2, zB]) {
-      b.add(brass, new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(xr - 0.17, y, z));
-      b.add(brass, new THREE.CylinderGeometry(0.04, 0.04, 0.02, 12).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(-XW + 0.01, y, z));
+    const r = rLeft, b = new GeometryBucket();
+    const y = FL + 1.95, L = railU1 - railU0, um = (railU0 + railU1) / 2;
+    b.add(brass, new THREE.CylinderGeometry(0.02, 0.02, L, 12).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(um, y, railV));
+    for (const u of [railU0, um, railU1]) {
+      b.add(brass, new THREE.CylinderGeometry(0.012, 0.012, railV, 8).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(u, y, railV / 2));
+      b.add(brass, new THREE.CylinderGeometry(0.04, 0.04, 0.02, 12).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(u, y, 0.01));
     }
-    for (const z of [zA, zB]) b.add(brass, new THREE.SphereGeometry(0.03, 10, 8), new THREE.Matrix4().makeTranslation(xr, y, z + (z === zA ? 0.02 : -0.02)));
-    // shelf above with scroll brackets
+    for (const u of [railU0 - 0.02, railU1 + 0.02]) b.add(brass, new THREE.SphereGeometry(0.03, 10, 8), new THREE.Matrix4().makeTranslation(u, y, railV));
+    // shelf above with brackets
     const ys = FL + 2.55;
-    b.box(oak, 0.42, 0.04, zA - zB + 0.3, 0.01, { x: -XW + 0.21, y: ys, z: (zA + zB) / 2 });
-    b.box(gold, 0.012, 0.012, zA - zB + 0.3, 0.003, { x: -XW + 0.42, y: ys + 0.01, z: (zA + zB) / 2 });
-    for (const z of [zA, (zA + zB) / 2, zB]) b.box(oak, 0.3, 0.2, 0.04, 0.01, { x: -XW + 0.15, y: ys - 0.12, z }, new THREE.Euler(0, 0, -0.5));
-    room.staticG.add(b.build('robe-rail'));
+    b.box(oak, L + 0.3, 0.04, 0.42, 0.01, { x: um, y: ys, z: 0.21 });
+    b.box(gold, L + 0.3, 0.012, 0.012, 0.003, { x: um, y: ys + 0.01, z: 0.42 });
+    for (const u of [railU0, um, railU1]) b.box(oak, 0.04, 0.2, 0.3, 0.01, { x: u, y: ys - 0.12, z: 0.15 }, new THREE.Euler(0.5, 0, 0));
+    const g = b.build('robe-rail');
+    g.applyMatrix4(r.m);
+    room.staticG.add(g);
+    const yaw = r.phi - Math.PI / 2;
     let k = 0;
-    for (let z = zA - 0.12; z > zB + 0.1; z -= rng.range(0.13, 0.19)) {
+    for (let u = railU0 + 0.12; u < railU1 - 0.1; u += rng.range(0.13, 0.19)) {
       const col = JEWELS[(k++ * 5 + rng.int(0, 2)) % JEWELS.length];
-      const yaw = rng.range(-0.1, 0.1), s = rng.range(0.92, 1.05);
-      inst.put('robe', xr + 0.01, y - 0.06, z, { x: s, y: s, z: 1 }, col, [0, Math.PI / 2 + yaw, 0]);
-      inst.put('hanger', xr, y - 0.03, z, { x: 1, y: 1, z: 1 }, 0xffffff, [0, Math.PI / 2 + yaw, 0]);
+      const j = rng.range(-0.1, 0.1), sc = rng.range(0.92, 1.05);
+      const p = at(r, u, y - 0.06, railV + 0.01), q = at(r, u, y - 0.03, railV);
+      inst.put('robe', p.x, p.y, p.z, { x: sc, y: sc, z: 1 }, col, [0, yaw + j, 0]);
+      inst.put('hanger', q.x, q.y, q.z, { x: 1, y: 1, z: 1 }, 0xffffff, [0, yaw + j, 0]);
     }
-    for (let z = zA; z > zB + 0.15; z -= rng.range(0.38, 0.5)) {
+    for (let u = railU0 - 0.1; u < railU1 - 0.1; u += rng.range(0.38, 0.5)) {
+      const p = at(r, u, ys + 0.02, 0.22);
       if (rng.chance(0.5)) {
-        let yy = ys + 0.02;
-        for (let i = 0; i < rng.int(1, 3); i++) { const s = rng.range(0.28, 0.36) * (1 - i * 0.15); inst.put('hatbox', -XW + 0.22, yy, z, { x: s, y: s * 0.6, z: s }, P([0xffd0e0, 0xc8e8d8, 0xd8d0f8, 0xfff0c0, 0xffffff, 0xf8c8b0]), [0, rng.range(0, 6), 0]); yy += s * 0.6; }
-      } else inst.put('hat', -XW + 0.22, ys + 0.02, z, { x: 1, y: rng.range(0.9, 1.2), z: 1 }, P(JEWELS), [rng.range(-0.1, 0.1), 0, rng.range(-0.15, 0.15)]);
+        let yy = p.y;
+        for (let i = 0; i < rng.int(1, 3); i++) { const sc = rng.range(0.28, 0.36) * (1 - i * 0.15); inst.put('hatbox', p.x, yy, p.z, { x: sc, y: sc * 0.6, z: sc }, P([0xffd0e0, 0xc8e8d8, 0xd8d0f8, 0xfff0c0, 0xffffff, 0xf8c8b0]), [0, rng.range(0, 6), 0]); yy += sc * 0.6; }
+      } else inst.put('hat', p.x, p.y, p.z, { x: 1, y: rng.range(0.9, 1.2), z: 1 }, P(JEWELS), [rng.range(-0.1, 0.1), 0, rng.range(-0.15, 0.15)]);
     }
-    room.blockers.push({ x0: -XW, x1: xr + 0.32, z0: zB - 0.1, z1: zA + 0.1 });
+    const a = at(r, railU0 - 0.1, 0, 0.7), c = at(r, railU1 + 0.1, 0, 0.7), w0 = at(r, railU0 - 0.1, 0, 0), w1 = at(r, railU1 + 0.1, 0, 0);
+    // conservative blockers in slices along the skewed wall
+    for (let i = 0; i < 4; i++) {
+      const t0 = i / 4, t1 = (i + 1) / 4;
+      const z0 = a.z + (c.z - a.z) * t1, z1 = a.z + (c.z - a.z) * t0;
+      room.blockers.push({ x0: Math.min(w0.x, w1.x) - 0.2, x1: Math.max(a.x + (c.x - a.x) * t0, a.x + (c.x - a.x) * t1), z0, z1 });
+    }
   }
 
   // ---- Counter with spool rack (right wall) ------------------------------------------------------
@@ -279,7 +295,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     // glass display case on top (front half)
     b.box(oak, c.x1 - c.x0 + 0.08, 0.05, L + 0.08, 0.015, { x: cx, y: FL + c.h - 0.12, z: cz });
     const glass = M.memo('mk-glass', () => new THREE.MeshStandardMaterial({ color: 0xf0f6ff, roughness: 0.04, transparent: true, opacity: 0.18, depthWrite: false, envMapIntensity: 1.6 }));
-    b.box(M.tinted('velvet', 0x3a1a3a, 'case-lining'), c.x1 - c.x0 - 0.06, 0.02, L - 0.08, 0.005, { x: cx, y: FL + c.h - 0.085, z: cz });
+    b.box(cloth(0x4a1a4a, 0.1), c.x1 - c.x0 - 0.06, 0.02, L - 0.08, 0.005, { x: cx, y: FL + c.h - 0.085, z: cz });
     for (let i = 0; i < 4; i++) {
       // glass walls of the case
       const geo = i < 2 ? new THREE.PlaneGeometry(L - 0.04, 0.14) : new THREE.PlaneGeometry(c.x1 - c.x0 - 0.04, 0.14);
@@ -313,7 +329,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     sb.add(cream, extrudeProfile(PROFILES.cornice(0.08), rz1 - rz0 + 0.1), new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(xw - 0.02, ry1 + 0.02, rz0 - 0.05));
     room.staticG.add(sb.build('spool-rack'));
     for (let r = 0; r < rows; r++) for (let z = rz0 + 0.06; z < rz1 - 0.05; z += 0.075) {
-      inst.put('spool', xw - 0.08, ry0 + (r * (ry1 - ry0)) / rows + 0.013, z, { x: 0.06, y: 0.1, z: 0.06 }, JEWELS[(r * 7 + Math.round(z * 13)) % JEWELS.length]);
+      inst.put('spool', xw - 0.08, ry0 + (r * (ry1 - ry0)) / rows + 0.013, z, { x: 0.06, y: 0.1, z: 0.06 }, JEWELS[(((r * 7 + Math.round(z * 13)) % JEWELS.length) + JEWELS.length) % JEWELS.length]);
     }
     // a fashion plate above
     const plate = new THREE.MeshStandardMaterial({ map: fashionPlate(), roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.18 });
@@ -323,7 +339,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
   }
 
   // ---- Fitting dais, footstool and three-way mirror ------------------------------------------------
-  const dais = V3(0.15, 0, -4.75);
+  const dais = V3(0.45, 0, -4.75);
   {
     const b = new GeometryBucket();
     b.add(oak, lathe([[0, 0], [0.82, 0], [0.84, 0.02], [0.84, 0.1], [0.8, 0.12], [0, 0.12]], 48), new THREE.Matrix4().makeTranslation(dais.x, FL, dais.z));
@@ -332,7 +348,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     // round tufted footstool
     b.add(oak, lathe([[0, 0], [0.24, 0], [0.25, 0.02], [0.2, 0.06], [0.2, 0.26], [0, 0.26]], 32), new THREE.Matrix4().makeTranslation(dais.x, FL + 0.135, dais.z));
     for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; b.add(oak, lathe([[0, 0], [0.03, 0], [0.025, 0.06], [0.035, 0.1], [0, 0.11]], 10), new THREE.Matrix4().makeTranslation(dais.x + Math.cos(a) * 0.19, FL + 0.135, dais.z + Math.sin(a) * 0.19)); }
-    b.add(M.tinted('velvet', 0x7a2a8a, 'stool'), new THREE.SphereGeometry(0.27, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), new THREE.Matrix4().makeTranslation(dais.x, FL + 0.38, dais.z));
+    b.add(cloth(0x8a3a9a, 0.12), new THREE.SphereGeometry(0.27, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), new THREE.Matrix4().makeTranslation(dais.x, FL + 0.38, dais.z));
     b.add(gold, new THREE.TorusGeometry(0.26, 0.012, 6, 40).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(dais.x, FL + 0.385, dais.z));
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.add(gold, new THREE.SphereGeometry(0.012, 8, 6), new THREE.Matrix4().makeTranslation(dais.x + Math.cos(a) * 0.14, FL + 0.48, dais.z + Math.sin(a) * 0.14)); }
     room.staticG.add(b.build('dais'));
@@ -369,9 +385,22 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
       panel(inner);
     }
     // glint: an additive diagonal streak that sweeps across the centre glass
-    const glintMat = new THREE.MeshBasicMaterial({ color: 0xfff4e0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const glint = room.mesh(new THREE.PlaneGeometry(0.14, h * 1.15), glintMat, g, 0, y0 + h / 2, 0.02);
-    glint.rotation.z = 0.5;
+    // (a streak texture scrolled across a plane exactly the size of the glass, so it never spills)
+    const streak = (() => {
+      const cnv = document.createElement('canvas'); cnv.width = 256; cnv.height = 64;
+      const c2 = cnv.getContext('2d')!;
+      c2.fillStyle = '#000'; c2.fillRect(0, 0, 256, 64);
+      const gr = c2.createLinearGradient(0, 0, 40, 0);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,248,235,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      c2.fillStyle = gr; c2.fillRect(0, 0, 40, 64);
+      const t = canvasTexture(cnv);
+      t.wrapT = THREE.ClampToEdgeWrapping;
+      return t;
+    })();
+    const glintMat = new THREE.MeshBasicMaterial({ map: streak, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const gGeo = new THREE.PlaneGeometry(w, h);
+    { const uv = gGeo.getAttribute('uv') as THREE.BufferAttribute; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (w / 1.6) + uv.getY(i) * 0.35); } // slanted streak
+    const glint = room.mesh(gGeo, glintMat, g, 0, y0 + h / 2, 0.016);
     const mask = room.proxy(g, new THREE.BoxGeometry(w * 2.6, h + 0.4, 0.4), 0, y0 + h / 2, -0.1);
     void mask;
     room.bake(g, [glint]);
@@ -380,9 +409,8 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
       const k = room.now - t0;
       const ph = k > 0 && k < 1.2 ? k / 1.2 : ((t * 0.12) % 1);
       const strong = k > 0 && k < 1.2;
-      glint.position.x = -w * 0.7 + ph * w * 1.4;
-      glintMat.opacity = Math.sin(ph * Math.PI) * (strong ? 0.85 : 0.18) * (strong || ((t * 0.12) % 2) < 1 ? 1 : 0);
-      glint.scale.x = Math.max(0.01, Math.cos((glint.position.x / w) * 1.6));
+      streak.offset.x = 0.3 - ph * 0.9;
+      glintMat.opacity = Math.sin(ph * Math.PI) * (strong ? 0.9 : 0.25) * (strong || ((t * 0.12) % 2) < 1 ? 1 : 0);
     });
     room.interactables.push({
       object: g, activate(fx) {
@@ -397,7 +425,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
   }
 
   // ---- Dress forms wearing robes -------------------------------------------------------------------------
-  const formSpots: [number, number, number, number][] = [[-1.55, -3.15, 0.5, 0], [-1.75, -5.25, 0.7, 3], [1.25, -2.95, -0.45, 6]];
+  const formSpots: [number, number, number, number][] = [[-1.4, -3.1, 0.5, 0], [-1.12, -5.95, 0.6, 2], [1.25, -2.95, -0.45, 6]];
   formSpots.forEach(([x, z, yaw, ci], idx) => {
     const g = room.dyn(`dress-form-${idx}`);
     g.position.set(x, FL, z);
@@ -413,7 +441,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     room.mesh(lathe([[0, 0.92], [0.13, 0.92], [0.16, 1.0], [0.135, 1.12], [0.15, 1.24], [0.17, 1.34], [0.16, 1.42], [0.09, 1.47], [0.045, 1.5], [0.045, 1.58], [0, 1.6]], 28).scale(1, 1, 0.78), linen, body);
     room.mesh(lathe([[0, 1.58], [0.05, 1.58], [0.055, 1.62], [0.03, 1.66], [0, 1.67]], 14), oak, body); // neck cap knob
     // the robe: open-fronted, flared, with a lining, a collar and sleeves
-    const robeMat = M.get('velvet').clone();
+    const robeMat = new THREE.MeshStandardMaterial({ map: weave, roughness: 0.8 });
     robeMat.color.set(JEWELS[ci]); robeMat.emissive = new THREE.Color(JEWELS[ci]); robeMat.emissiveIntensity = 0.14; robeMat.side = THREE.DoubleSide; robeMat.name = `mk-robe-${idx}`;
     const robeGeo = new THREE.LatheGeometry([[0.4, 0.06], [0.36, 0.3], [0.29, 0.7], [0.22, 1.05], [0.19, 1.22], [0.2, 1.36], [0.18, 1.44], [0.08, 1.5]].map(([r, y]) => new THREE.Vector2(r, y)), 40, 0.28, Math.PI * 2 - 0.56);
     // fold ripples down the skirt
@@ -533,8 +561,8 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     // a tomato pin cushion on the counter (where they dart to)
     const cush = V3(counter.x0 + 0.22, FL + counter.h + 0.1, counter.z1 - 0.35);
     const cb = new GeometryBucket();
-    cb.add(M.tinted('velvet', 0xe83040, 'tomato'), new THREE.SphereGeometry(0.07, 18, 12).scale(1, 0.75, 1), new THREE.Matrix4().makeTranslation(cush.x, cush.y, cush.z));
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; cb.add(M.tinted('velvet', 0x40a040, 'leaf'), new THREE.ConeGeometry(0.018, 0.05, 6).rotateZ(Math.PI / 2 - 0.3).rotateY(-a), new THREE.Matrix4().makeTranslation(cush.x + Math.cos(a) * 0.025, cush.y + 0.055, cush.z + Math.sin(a) * 0.025)); }
+    cb.add(cloth(0xe83040), new THREE.SphereGeometry(0.07, 18, 12).scale(1, 0.75, 1), new THREE.Matrix4().makeTranslation(cush.x, cush.y, cush.z));
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; cb.add(cloth(0x40a040), new THREE.ConeGeometry(0.018, 0.05, 6).rotateZ(Math.PI / 2 - 0.3).rotateY(-a), new THREE.Matrix4().makeTranslation(cush.x + Math.cos(a) * 0.025, cush.y + 0.055, cush.z + Math.sin(a) * 0.025)); }
     room.staticG.add(cb.build('pin-cushion'));
     const hit = room.dyn('pins-hit');
     room.proxy(hit, new THREE.TorusGeometry(0.55, 0.16, 6, 16).rotateX(Math.PI / 2));
@@ -663,15 +691,15 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.3; inst.put('hat', hx + Math.cos(a) * 0.14, FL + 1.72 - i * 0.02, hz + Math.sin(a) * 0.14, { x: 1, y: 1.1, z: 1 }, JEWELS[i * 3], [Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5]); }
     room.circles.push({ x: hx, z: hz, r: 0.25 });
     let y = FL;
-    const tx = -XW + 0.35, tz = ZP - 0.45;
+    const tz = ZP - 0.45, tx = room.xl(tz) + 0.32;
     for (let i = 0; i < 4; i++) { const s = 0.5 - i * 0.07; inst.put('hatbox', tx + rng.range(-0.02, 0.02), y, tz, { x: s, y: s * 0.62, z: s }, [0xffd0e0, 0xc8e8d8, 0xd8d0f8, 0xfff0c0][i], [0, i * 0.7, 0]); y += s * 0.62; }
     room.circles.push({ x: tx, z: tz, r: 0.3 });
     // a velvet pouffe by the mirror for waiting companions
     const pb = new GeometryBucket();
-    pb.add(velvet, lathe([[0, 0.06], [0.28, 0.06], [0.3, 0.18], [0.28, 0.36], [0.2, 0.42], [0, 0.42]], 28), new THREE.Matrix4().makeTranslation(-1.2, FL, -4.2));
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; pb.add(gold, new THREE.CylinderGeometry(0.02, 0.015, 0.07, 8), new THREE.Matrix4().makeTranslation(-1.2 + Math.cos(a) * 0.22, FL + 0.035, -4.2 + Math.sin(a) * 0.22)); }
+    pb.add(velvet, lathe([[0, 0.06], [0.28, 0.06], [0.3, 0.18], [0.28, 0.36], [0.2, 0.42], [0, 0.42]], 28), new THREE.Matrix4().makeTranslation(-1.0, FL, -4.45));
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; pb.add(gold, new THREE.CylinderGeometry(0.02, 0.015, 0.07, 8), new THREE.Matrix4().makeTranslation(-1.0 + Math.cos(a) * 0.22, FL + 0.035, -4.45 + Math.sin(a) * 0.22)); }
     room.staticG.add(pb.build('pouffe'));
-    room.circles.push({ x: -1.2, z: -4.2, r: 0.32 });
+    room.circles.push({ x: -1.0, z: -4.45, r: 0.32 });
   }
 
   // ---- Partition posters and rugs ---------------------------------------------------------------------------
@@ -745,7 +773,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
   room.hideDucks('malkins', [
     [V3(0.2, FL + 3.3, ZB + 0.3), 0.6],                   // on top of the pigeon holes, between the hat boxes
     [V3(dais.x - 0.55, FL + 0.135, dais.z - 0.45), 2.4], // on the dais behind the stool
-    [V3(-XW + 0.24, FL + 2.57, ZB + 0.66), Math.PI / 2], // at the far end of the hat shelf
+    [at(rLeft, railU1 + 0.08, FL + 2.57, 0.24), rLeft.phi], // at the far end of the hat shelf
   ]);
 
   return room.finish(doorLeaves);

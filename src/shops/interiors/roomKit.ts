@@ -211,6 +211,40 @@ export function matchboardTexture(seed: string, paint: string): THREE.CanvasText
   return canvasTexture(c);
 }
 
+/** Neutral woven cloth (white, tinted per instance / material colour). One repeat = 0.25 m. */
+export function weaveTexture(seed: string): THREE.CanvasTexture {
+  const S = 128, rng = new SeededRandom(seed);
+  const [c, g] = canvas(S);
+  g.fillStyle = '#e8e4e0'; g.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 4) {
+    const o = ((y / 2) % 2) * 2;
+    g.fillStyle = `rgba(255,255,255,${rng.range(0.1, 0.3)})`; g.fillRect((x + o) % S, y, 2, 1);
+    g.fillStyle = `rgba(60,50,50,${rng.range(0.04, 0.12)})`; g.fillRect((x + o + 2) % S, y + 1, 2, 1);
+  }
+  return canvasTexture(c);
+}
+
+/** Silvered mirror glass: a soft warm-to-cool gradient with faint diagonal sheens and foxed edges. */
+export function mirrorTexture(): THREE.CanvasTexture {
+  const W = 128, H = 256;
+  const [c, g] = canvas(W, H);
+  const grad = g.createLinearGradient(0, 0, W * 0.4, H);
+  grad.addColorStop(0, '#d8e2ea'); grad.addColorStop(0.45, '#9aa8b8'); grad.addColorStop(0.7, '#b8a8b4'); grad.addColorStop(1, '#8a7a80');
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'lighter';
+  for (const [x, w, a] of [[30, 18, 0.22], [62, 6, 0.3], [90, 26, 0.12]] as const) {
+    g.save(); g.translate(x, H / 2); g.rotate(0.35);
+    const sg = g.createLinearGradient(-w, 0, w, 0);
+    sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, `rgba(255,250,240,${a})`); sg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sg; g.fillRect(-w, -H, w * 2, H * 2); g.restore();
+  }
+  g.globalCompositeOperation = 'source-over';
+  const vg = g.createRadialGradient(W / 2, H / 2, W * 0.3, W / 2, H / 2, H * 0.62);
+  vg.addColorStop(0, 'rgba(60,40,30,0)'); vg.addColorStop(1, 'rgba(60,40,30,0.4)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  return canvasTexture(c, false);
+}
+
 /** Stripes for hat boxes and awnings (horizontal bands across u). */
 export function stripeTexture(a: string, b: string, n = 8, edge?: string): THREE.CanvasTexture {
   const S = 256;
@@ -249,6 +283,13 @@ export function labelTexture(lines: string[], o: { w?: number; h?: number; groun
 export interface RoomDims {
   /** Inner half-width (party wall faces). */
   XW: number;
+  /**
+   * Optional skewed party-wall faces, as x at the partition (ZP) and at the back (ZB).
+   * On the inside of the street's bend a neighbour's wall cuts diagonally into the
+   * plot; the lining follows it so no foreign brick shows through.
+   */
+  left?: [number, number];
+  right?: [number, number];
   /** Back wall face (z). */
   ZB: number;
   /** Display partition (front of the room proper). */
@@ -312,6 +353,9 @@ export class Room {
   }
 
   toWorld = (p: THREE.Vector3) => p.clone().applyMatrix4(this.group.matrixWorld);
+  /** Left / right wall face x at depth z. */
+  xl(z: number): number { const l = this.d.left; return l ? l[0] + (l[1] - l[0]) * (z - this.d.ZP) / (this.d.ZB - this.d.ZP) : -this.d.XW; }
+  xr(z: number): number { const r = this.d.right; return r ? r[0] + (r[1] - r[0]) * (z - this.d.ZP) / (this.d.ZB - this.d.ZP) : this.d.XW; }
 
   /** A named dynamic group (kept out of the static bake). */
   dyn(name: string, parent: THREE.Object3D = this.group): THREE.Group {
@@ -344,21 +388,22 @@ export class Room {
     b.box(charcoal, XW * 2 + 0.1, 0.1, ZF - ZB + 0.1, 0.01, { x: 0, y: CY + 0.055, z: (ZF + ZB) / 2 });
 
     // Display partitions + vestibule walls (solid: they hide the diorama boxes and the street).
-    const vL = DX - VX, vR = Math.min(DX + VX, XW);
-    const rightOpen = DX + VX > XW - 0.25, leftOpen = DX - VX < -XW + 0.25;
+    const xl = (z: number) => this.xl(z), xr = (z: number) => this.xr(z);
+    const vL = DX - VX, vR = Math.min(DX + VX, xr(ZP));
+    const rightOpen = DX + VX > xr(ZP) - 0.25, leftOpen = DX - VX < xl(ZP) + 0.25;
     const wallBox = (x0: number, x1: number, z0: number, z1: number) => b.box(s.partition, Math.max(0.02, x1 - x0), CY - FL, Math.max(0.02, z1 - z0), 0.01, { x: (x0 + x1) / 2, y: (FL + CY) / 2, z: (z0 + z1) / 2 });
-    if (!leftOpen) { wallBox(-XW, vL, ZP - 0.04, ZP + 0.04); wallBox(vL - 0.04, vL + 0.04, ZP, ZF); }
-    if (!rightOpen) { wallBox(vR, XW, ZP - 0.04, ZP + 0.04); wallBox(vR - 0.04, vR + 0.04, ZP, ZF); }
-    const lx0 = leftOpen ? -XW : vL, lx1 = rightOpen ? XW : vR;
+    if (!leftOpen) { wallBox(xl(ZP) - 0.1, vL, ZP - 0.04, ZP + 0.04); wallBox(vL - 0.04, vL + 0.04, ZP, ZF); }
+    if (!rightOpen) { wallBox(vR, xr(ZP) + 0.1, ZP - 0.04, ZP + 0.04); wallBox(vR - 0.04, vR + 0.04, ZP, ZF); }
+    const lx0 = leftOpen ? xl(ZP) : vL, lx1 = rightOpen ? xr(ZP) : vR;
     // lintel + cornice over the opening into the room
     b.box(s.partition, lx1 - lx0, 0.6, 0.12, 0.01, { x: (lx0 + lx1) / 2, y: CY - 0.3, z: ZP });
     b.add(s.cornice, extrudeProfile(PROFILES.cornice(0.1), lx1 - lx0), new THREE.Matrix4().makeRotationY(Math.PI).setPosition(lx1, CY - 0.66, ZP - 0.06));
     b.box(s.rail, lx1 - lx0, 0.05, 0.14, 0.01, { x: (lx0 + lx1) / 2, y: CY - 0.6, z: ZP });
 
     const R = this.runs;
-    R.push(this.walls.left = run(-XW, ZP, -XW, ZB), this.walls.back = run(-XW, ZB, XW, ZB), this.walls.right = run(XW, ZB, XW, ZP));
-    if (rightOpen) R.push(run(XW, ZP, XW, ZF)); else R.push(this.walls.partR = run(XW, ZP, vR, ZP), run(vR, ZP, vR, ZF));
-    if (leftOpen) R.push(run(-XW, ZF, -XW, ZP)); else R.push(run(vL, ZF, vL, ZP), this.walls.partL = run(vL, ZP, -XW, ZP));
+    R.push(this.walls.left = run(xl(ZP), ZP, xl(ZB), ZB), this.walls.back = run(xl(ZB), ZB, xr(ZB), ZB), this.walls.right = run(xr(ZB), ZB, xr(ZP), ZP));
+    if (rightOpen) R.push(run(xr(ZP), ZP, xr(ZF), ZF)); else R.push(this.walls.partR = run(xr(ZP), ZP, vR, ZP), run(vR, ZP, vR, ZF));
+    if (leftOpen) R.push(run(xl(ZF), ZF, xl(ZP), ZP)); else R.push(run(vL, ZF, vL, ZP), this.walls.partL = run(vL, ZP, xl(ZP), ZP));
     // the inside of the facade either side of the door (vestibule)
     const dw = this.d.DW + 0.12;
     if (DX - dw - lx0 > 0.05) R.push(run(lx0, ZF, DX - dw, ZF));
@@ -462,14 +507,22 @@ export class Room {
     });
     const tickers = this.tickers;
     const animators: Animator[] = [{ update: (dt, t) => { this.now = t; for (const f of tickers) f(dt, t); } }];
-    const vL = Math.max(-XW, DX - VX), vR = Math.min(XW, DX + VX);
+    const vL = Math.max(this.xl(ZP), DX - VX), vR = Math.min(this.xr(ZP), DX + VX);
+    // the room as conservative axis-aligned slices (the side walls may be skewed)
+    const slices: Rect[] = [];
+    const N = this.d.left || this.d.right ? 6 : 1;
+    for (let i = 0; i < N; i++) {
+      const z1 = ZP + ((ZB - ZP) * i) / N, z0 = ZP + ((ZB - ZP) * (i + 1)) / N;
+      slices.push({ x0: Math.max(this.xl(z0), this.xl(z1)), x1: Math.min(this.xr(z0), this.xr(z1)), z0, z1 });
+    }
+    void XW;
     return {
       group: this.group,
       room: {
         floor: FL,
         ceiling: CY,
         rects: [
-          { x0: -XW, x1: XW, z0: ZB, z1: ZP },
+          ...slices,
           { x0: vL, x1: vR, z0: ZP - 0.05, z1: ZF },
           { x0: DX - DW - 0.25, x1: DX + DW + 0.25, z0: 0.02, z1: 0.75 },
         ],
