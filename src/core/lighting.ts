@@ -366,6 +366,9 @@ export function createLightingRig(o: LightingRigOptions): LightingRig {
         overrides.bloom = current.bloom;
       }
       const A = current;
+      // The explorer has just moved the camera: refresh its matrices so the sun projection and the
+      // pool's frustum test use this frame's view, not last frame's (a one-frame lag made shafts swim).
+      camera.updateMatrixWorld();
       // ---- Sky
       sky.state.zenith.copy(A.zenith); sky.state.horizon.copy(A.horizon); sky.state.glow.copy(A.glow);
       sky.state.cloudDark.copy(A.cloudDark); sky.state.cloudLit.copy(A.cloudLit);
