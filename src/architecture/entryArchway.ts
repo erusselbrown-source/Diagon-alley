@@ -18,7 +18,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SeededRandom } from '../core/random';
 import { withBaseGrime, withInstanceUvJitter, type MaterialLibrary } from '../materials';
 import { GeometryBucket, PROFILES, chamferBox, extrudeProfile, mergeStatic } from './kit/geometry';
-import { buildTimberFrame, type Beam } from './kit/timber';
+import type { Beam } from './kit/timber';
+import { addTimberBeams } from './kit/roof';
 import { buildWall } from './kit/wall';
 import { createFrame, type StreetLayout } from './street';
 
@@ -300,8 +301,9 @@ export function buildEntryArchway(layout: StreetLayout, lib: MaterialLibrary): E
   beams.push({ a: [3.4, 2.9], b: [4.0, 0.68], width: 0.14 }, { a: [4.6, 2.9], b: [4.0, 0.68], width: 0.14 });
   beams.push({ a: [8.05, 2.9], b: [8.0 + (PUB_LEN - 8.1) / 2, 0.68], width: 0.14 }, { a: [PUB_LEN - 0.17, 2.9], b: [8.0 + (PUB_LEN - 8.1) / 2, 0.68], width: 0.14 });
   for (const x of [0.9, 2.2, 6.9, 7.4]) beams.push({ a: [x, 0.1], b: [x, 0.62], width: 0.12 });
-  const frame = buildTimberFrame(beams, withInstanceUvJitter(oak, 'pub-timber'), upperT / 2 - 0.04);
-  upper.add(frame);
+  const tb = new GeometryBucket();
+  addTimberBeams(tb, beams, oak, 0, upperT / 2 - 0.04, lib.recipe('oak').worldSize, rng);
+  upper.add(tb.build('pub-timber'));
   group.add(upper);
 
   // Bressumer beam + carved brackets carrying the jetty
@@ -352,6 +354,81 @@ export function buildEntryArchway(layout: StreetLayout, lib: MaterialLibrary): E
   });
   for (const m of [bins, lids]) { m.castShadow = m.receiveShadow = true; group.add(m); }
   bins.name = 'dustbins'; lids.name = 'dustbin-lids';
+
+  // Dusty corners: crates, barrels, sacks, a besom, litter by the bins and weeds at the wall foot.
+  const junk = new GeometryBucket();
+  const oakWS = lib.recipe('oak').worldSize;
+  const crate = (x: number, y: number, z: number, r: number, k = 1) => {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, FLOOR_Y + y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, 0)), new THREE.Vector3(1, 1, 1));
+    junk.add(oak, chamferBox(0.55 * k, 0.42 * k, 0.45 * k, 0.012, oakWS), m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.21 * k, 0)));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) junk.add(oak, chamferBox(0.045, 0.43 * k, 0.045, 0.006, oakWS), m.clone().multiply(new THREE.Matrix4().makeTranslation(sx * 0.27 * k, 0.215 * k, sz * 0.22 * k)));
+    for (const y2 of [0.08, 0.34]) for (const sz of [-1, 1]) junk.add(oak, chamferBox(0.55 * k, 0.07, 0.02, 0.004, oakWS), m.clone().multiply(new THREE.Matrix4().makeTranslation(0, y2 * k, sz * 0.232 * k)));
+  };
+  const barrelGeo = new THREE.LatheGeometry([[0, 0], [0.22, 0], [0.25, 0.1], [0.275, 0.4], [0.25, 0.7], [0.22, 0.8], [0, 0.8]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
+  const barrel = (x: number, z: number, lying = false) => {
+    const m = lying
+      ? new THREE.Matrix4().compose(new THREE.Vector3(x, FLOOR_Y + 0.27, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, Math.PI / 2)), new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(0, -0.4, 0))
+      : new THREE.Matrix4().makeTranslation(x, FLOOR_Y, z);
+    junk.add(oak, barrelGeo, m);
+    for (const y of [0.08, 0.3, 0.5, 0.72]) junk.add(iron, new THREE.TorusGeometry(y > 0.2 && y < 0.6 ? 0.277 : 0.242, 0.012, 5, 24).rotateX(Math.PI / 2).translate(0, y, 0), m);
+  };
+  crate(3.95, 0, 0.75, 0.15); crate(3.3, 0, 0.6, -0.1, 0.85); crate(3.9, 0.42, 0.72, 0.5, 0.8);
+  barrel(4.05, 1.55); barrel(3.95, 6.45); barrel(3.45, 6.6, true);
+  const sackMat = lib.get('velvet').clone() as THREE.MeshStandardMaterial;
+  sackMat.color.set(0xb89a6a); sackMat.name = 'burlap';
+  for (const [x, z, r] of [[4.15, 5.7, 0.3], [3.75, 5.85, 1.2]]) junk.add(sackMat, new THREE.SphereGeometry(0.22, 10, 8).scale(1, 1.2, 0.85), new THREE.Matrix4().compose(new THREE.Vector3(x, FLOOR_Y + 0.24, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, r, 0.1)), new THREE.Vector3(1, 1, 1)));
+  // besom against the right wall
+  const broomM = new THREE.Matrix4().compose(new THREE.Vector3(4.42, FLOOR_Y, 2.6), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.22)), new THREE.Vector3(1, 1, 1));
+  junk.add(oak, new THREE.CylinderGeometry(0.017, 0.02, 1.35, 6).translate(0, 1.0, 0), broomM);
+  const twigMat = new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.95, side: THREE.DoubleSide });
+  twigMat.name = 'twigs';
+  junk.add(twigMat, new THREE.ConeGeometry(0.11, 0.48, 9, 1, true).rotateX(Math.PI).translate(0, 0.26, 0), broomM);
+  // crumpled paper by the bins
+  const paper = lib.get('plaster');
+  for (let i = 0; i < 7; i++) junk.add(paper, new THREE.IcosahedronGeometry(rng.range(0.035, 0.06), 0), new THREE.Matrix4().makeTranslation(rng.range(-3.9, -2.6), FLOOR_Y + 0.03, rng.range(0.4, 2.2)));
+  // weed tufts along the wall foot
+  const weedMat = new THREE.MeshStandardMaterial({ color: 0x4a6a2a, roughness: 0.8, side: THREE.DoubleSide });
+  weedMat.name = 'weeds';
+  for (let i = 0; i < 26; i++) {
+    const along = rng.range(0, 1);
+    const [x, z] = i % 3 === 0 ? [-WALL_HALF + 0.22, 0.3 + along * (COURT_DEPTH - 0.8)] : i % 3 === 1 ? [WALL_HALF - 0.22, 0.3 + along * (COURT_DEPTH - 0.8)] : [-WALL_HALF + 0.3 + along * (WALL_HALF * 2 - 0.6), 0.28];
+    if (Math.abs(x) < OPEN_HALF + 0.2 && z < 0.5) continue; // keep the arch threshold clear
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + rng.range(0, 1);
+      const h = rng.range(0.06, 0.16);
+      const blade = new THREE.BufferGeometry();
+      blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.01, 0, 0, 0.01, 0, 0, Math.cos(a) * 0.05, h, Math.sin(a) * 0.05], 3));
+      blade.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+      blade.computeVertexNormals();
+      junk.add(weedMat, blade.rotateY(a), new THREE.Matrix4().makeTranslation(x + rng.range(-0.05, 0.05), FLOOR_Y, z));
+    }
+  }
+  // Ivy creeping up the side walls (merged leaf quads, one material).
+  const ivyMat = lib.get('paint-emerald').clone() as THREE.MeshStandardMaterial;
+  ivyMat.color.setRGB(0.42, 0.62, 0.32); ivyMat.side = THREE.DoubleSide; ivyMat.name = 'ivy';
+  const leaf = new THREE.BufferGeometry();
+  leaf.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.045, 0.04, 0, 0, 0.1, 0, -0.045, 0.04, 0, 0, 0, 0, 0, 0.1, 0], 3));
+  leaf.setAttribute('uv', new THREE.Float32BufferAttribute([0.5, 0, 1, 0.4, 0.5, 1, 0, 0.4, 0.5, 0, 0.5, 1], 2));
+  leaf.setIndex([0, 1, 2, 0, 2, 3]);
+  leaf.computeVertexNormals();
+  const vine = (wallX: number, nx: number, z0: number, top: number) => {
+    let z = z0, y = FLOOR_Y + 0.05;
+    while (y < top) {
+      z += rng.range(-0.06, 0.06);
+      y += rng.range(0.04, 0.07);
+      const spread = 0.12 + 0.25 * Math.sin(Math.min(1, (y - FLOOR_Y) / top) * Math.PI);
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Matrix4().compose(
+          new THREE.Vector3(wallX + nx * rng.range(0.012, 0.05), y + rng.range(-0.05, 0.05), z + rng.range(-spread, spread)),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(rng.range(-0.5, 0.5), nx * Math.PI / 2 + rng.range(-0.5, 0.5), rng.range(-1.2, 1.2))),
+          new THREE.Vector3(1, 1, 1).multiplyScalar(rng.range(0.7, 1.3)));
+        junk.add(ivyMat, leaf, m);
+      }
+    }
+  };
+  vine(-WALL_HALF + 0.15, 1, 5.6, 3.6); vine(-WALL_HALF + 0.15, 1, 6.4, 2.6); vine(-WALL_HALF + 0.15, 1, 2.2, 1.6);
+  vine(WALL_HALF - 0.15, -1, 5.4, 3.1); vine(WALL_HALF - 0.15, -1, 1.2, 4.2);
+  group.add(junk.build('court-junk'));
 
   // Wall lantern beside the pub's back door
   const lamp = new GeometryBucket();

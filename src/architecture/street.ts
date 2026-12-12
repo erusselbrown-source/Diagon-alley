@@ -269,6 +269,9 @@ export class StreetLayout {
     const hw = this.pavedHalfWidth(s);
     const q = Math.min(1, (d / hw) ** 2);
     let y = f.y + this.crown(s) * (1 - q);
+    // Gentle undulation of old, settled paving (zero at the gutters and across the plaza).
+    const fade = (1 - q) * (1 - smoothstep(this.plazaS - 6, this.plazaS - 1, s));
+    if (fade > 0) y += 0.011 * fade * (0.6 * Math.sin(s * 0.83 + 1.3) + 0.4 * Math.sin(s * 2.07 + d * 1.7));
     for (const dip of this.dips) {
       if (dip.s < s - 2 || dip.s > s + 2) continue;
       const dist = Math.hypot(dip.s - s, dip.d - d);

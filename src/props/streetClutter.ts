@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SeededRandom } from '../core/random';
-import { chamferBox, normalizeForMerge, type Animator, type Kit } from '../architecture/kit';
+import { GeometryBucket, chamferBox, mergeStatic, normalizeForMerge, type Animator, type Kit } from '../architecture/kit';
 import { CURB_WIDTH, type Side, type StreetLayout } from '../architecture/street';
 import type { SteamEmitter } from '../fx/steam';
 import { propKind, trunkStack } from './displays';
@@ -25,6 +25,83 @@ export interface ClutterFootprint { side: Side; s0: number; s1: number; depth: n
 export interface StreetClutter { group: THREE.Group; steam: SteamEmitter[]; animators: Animator[]; stats: Record<string, number>; footprints: ClutterFootprint[] }
 
 const C = (h: number) => new THREE.Color(h);
+const PRODUCE = [C(0xc8281e), C(0x8cc03c), C(0xe8a020), C(0x6a9a3a), C(0xd86a1a)];
+/** Jewel-tone bunting, repeated along each string. */
+const BUNTING = [C(0xc8202a), C(0xe8b020), C(0x1e6ac8), C(0x2a9a4a), C(0x8a2a9a), C(0xf2ead8)];
+/** Where strings of bunting cross the street (clear of the hero shopfronts' upper signage). */
+const BUNTING_S = [11.5, 26.5, 34.5, 52.5, 68.5, 77.5];
+
+/** Painted canvas for stall awnings: stripes in a jewel-tone pair. */
+function stripeMaterial(kit: Kit, c1: string, c2: string): THREE.MeshStandardMaterial {
+  return kit.mats.memo(`stall-stripe:${c1}:${c2}`, () => {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 16;
+    const g = cv.getContext('2d')!;
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? c2 : c1; g.fillRect(i * 16, 0, 16, 16); }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping;
+    const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, side: THREE.DoubleSide });
+    m.name = 'stall-awning';
+    return m;
+  }) as THREE.MeshStandardMaterial;
+}
+
+function buildStalls(kit: Kit, layout: StreetLayout, rng: SeededRandom, group: THREE.Group, footprints: ClutterFootprint[], posts: readonly { side: Side; s: number }[], stats: Record<string, number>): void {
+  const M = kit.mats;
+  const raw = new THREE.Group();
+  const oak = M.get('oak');
+  const pairs: [string, string][] = [['#b8202a', '#f4ead6'], ['#1e5aa8', '#f4ead6'], ['#2a7a3a', '#f0d070']];
+  let k = 0;
+  for (const side of ['left', 'right'] as const) {
+    let placed = 0, lastS = -10;
+    for (const s0 of [81.6, 82.4, 83.0, 83.8, 84.6, 85.4, 86.2, 87.0, 88.0, 88.8, 89.6, 90.4]) {
+      if (placed >= 2 || s0 < lastS + 3) continue;
+      const W = 1.9, D = 0.9, setOff = 1.5; // counter front edge 1.5 + 0.9 from the building line
+      const s1 = s0 + W;
+      const clash = layout.stoops.some((st) => st.side === side && st.s + st.width / 2 + 0.9 > s0 && st.s - st.width / 2 - 0.9 < s1)
+        || posts.some((p) => p.side === side && p.s > s0 - 0.5 && p.s < s1 + 0.5)
+        || !layout.isFrontageFree(side, s0, s1);
+      if (clash) continue;
+      const tr = layout.getStreetTransform((s0 + W / 2) / layout.length, side, -(setOff + D / 2));
+      const g = new THREE.Group();
+      g.matrixAutoUpdate = false;
+      g.matrix.copy(tr.matrix).multiply(new THREE.Matrix4().makeRotationY(side === 'left' ? 0 : 0));
+      const b = new GeometryBucket();
+      const run = D + 0.5, drop = 0.35;
+      // trestle counter
+      b.box(oak, W, 0.06, D, 0.01, { x: 0, y: 0.9, z: 0 }, undefined, M.worldSize('oak'));
+      b.box(oak, W - 0.1, 0.5, 0.03, 0.008, { x: 0, y: 0.62, z: D / 2 - 0.03 }, undefined, M.worldSize('oak'));
+      // posts trimmed to meet the sloping canvas (roof height at z: 2.39 − drop/2 − (z − 0.1)·drop/run)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const z = sz * (D / 2 - 0.05);
+        const ph = 2.39 - drop / 2 - ((z - 0.1) * drop) / run - 0.02;
+        b.box(oak, 0.07, ph, 0.07, 0.01, { x: sx * (W / 2 - 0.05), y: ph / 2, z }, undefined, M.worldSize('oak'));
+      }
+      b.box(oak, W - 0.2, 0.04, D - 0.2, 0.008, { x: 0, y: 0.25, z: 0 }, undefined, M.worldSize('oak'));
+      // striped canvas roof sloping toward the street, with a scalloped valance
+      const stripes = stripeMaterial(kit, ...pairs[k % pairs.length]);
+      const roof = new THREE.PlaneGeometry(W + 0.2, Math.hypot(run, drop));
+      const uv = roof.getAttribute('uv') as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (W + 0.2) / 0.5);
+      roof.rotateX(-Math.PI / 2 + Math.atan2(drop, run)).translate(0, 2.35 + 0.04 - drop / 2, 0.1);
+      b.add(stripes, roof);
+      const val = new THREE.PlaneGeometry(W + 0.2, 0.18);
+      const vuv = val.getAttribute('uv') as THREE.BufferAttribute;
+      for (let i = 0; i < vuv.count; i++) vuv.setXY(i, vuv.getX(i) * (W + 0.2) / 0.5, 0.5);
+      b.add(stripes, val, new THREE.Matrix4().makeTranslation(0, 2.39 - drop - 0.09, 0.1 + run / 2));
+      g.add(b.build('stall'));
+      raw.add(g);
+      // wares on the counter
+      for (let i = 0; i < 3; i++) kit.instances.put('clutter:crate', g, { x: -W / 2 + 0.35 + i * 0.6, y: 0.93, z: 0.02 }, new THREE.Euler(0, rng.range(-0.1, 0.1), 0), { x: 0.9, y: 0.6, z: 0.9 }, C(0xe0d0b0));
+      for (let i = 0; i < 3; i++) kit.instances.put('clutter:heap', g, { x: -W / 2 + 0.35 + i * 0.6, y: 0.93 - 0.02, z: 0.02 }, null, { x: 0.9, y: 0.6, z: 0.9 }, rng.pick(PRODUCE));
+      footprints.push({ side, s0: s0 - 0.1, s1: s1 + 0.1, depth: setOff + D + 0.05 });
+      k++; placed++; lastS = s0;
+    }
+  }
+  raw.updateMatrixWorld(true);
+  for (const c of raw.children) { c.matrixWorld.copy(c.matrix); }
+  mergeStatic(raw, 'stalls');
+  group.add(raw);
+  stats.stalls = k;
+}
 const merge = (...gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => normalizeForMerge(g)))!;
 
 function chalkMaterial(kit: Kit): THREE.MeshStandardMaterial {
@@ -69,6 +146,29 @@ function defineKinds(kit: Kit): void {
     blades.push(g.rotateY(a));
   }
   I.define('clutter:weed', merge(...blades), M.memo('weed', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide })), false);
+  // Slatted crate: core box + corner battens + rails (oak), lid-less
+  const slats: THREE.BufferGeometry[] = [chamferBox(0.5, 0.36, 0.38, 0.01).translate(0, 0.18, 0)];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) slats.push(chamferBox(0.04, 0.37, 0.04, 0.006).translate(sx * 0.245, 0.185, sz * 0.185));
+  for (const y of [0.06, 0.3]) for (const sz of [-1, 1]) slats.push(chamferBox(0.5, 0.07, 0.02, 0.005).translate(0, y, sz * 0.195));
+  I.define('clutter:crate', merge(...slats), M.jitter('oak'));
+  // Produce heaped in a crate (apples / cabbages / gourds: tinted per instance)
+  const heap: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 9; i++) heap.push(new THREE.IcosahedronGeometry(0.055, 1).translate(-0.17 + (i % 3) * 0.17, 0.35 + (i % 2) * 0.03, -0.11 + Math.floor(i / 3) * 0.11));
+  I.define('clutter:heap', merge(...heap), M.memo('produce', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 })));
+  // Burlap sack
+  I.define('clutter:sack', merge(new THREE.SphereGeometry(0.2, 10, 8).scale(1, 1.25, 0.85).translate(0, 0.22, 0), new THREE.CylinderGeometry(0.05, 0.09, 0.12, 8).translate(0, 0.5, 0)), M.memo('burlap', () => {
+    const m = M.get('velvet').clone(); m.color.set(0xb89a6a); m.name = 'burlap'; return m;
+  }));
+  // Besom broom: ash handle + bound birch twigs
+  I.define('clutter:broom-handle', new THREE.CylinderGeometry(0.016, 0.019, 1.35, 6).translate(0, 0.675 + 0.35, 0), M.jitter('oak'));
+  I.define('clutter:broom-twigs', merge(new THREE.ConeGeometry(0.11, 0.48, 9, 1, true).rotateX(Math.PI).translate(0, 0.24 + 0.02, 0), new THREE.CylinderGeometry(0.035, 0.035, 0.05, 8).translate(0, 0.47, 0)),
+    M.memo('twigs', () => new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: 0.95, side: THREE.DoubleSide })));
+  // Bunting pennant (hangs from y = 0, faces ±Z)
+  const pen = new THREE.BufferGeometry();
+  pen.setAttribute('position', new THREE.Float32BufferAttribute([-0.13, 0, 0, 0.13, 0, 0, 0, -0.3, 0.02], 3));
+  pen.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0.5, 0], 2));
+  pen.computeVertexNormals();
+  I.define('clutter:pennant', pen, M.memo('bunting', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, emissive: 0x201008 })), false);
   I.define('clutter:bracket', merge(chamferBox(0.05, 0.05, 0.62, 0.008).translate(0, 0, 0.31), chamferBox(0.08, 0.36, 0.03, 0.006).translate(0, -0.1, 0.015),
     chamferBox(0.03, 0.03, 0.45, 0.006).rotateX(0.62).translate(0, -0.14, 0.16)), M.get('iron'));
 }
@@ -111,8 +211,9 @@ export function scatterStreetClutter(kit: Kit, layout: StreetLayout, posts: read
 
     let s = 1.6;
     while (s < layout.length - 1.5) {
-      const kind = rng.pick(['barrels', 'barrels', 'trunks', 'cauldron', 'cauldron', 'aframe', 'cage', 'cage'] as const);
-      const fp = kind === 'barrels' ? rng.range(1.0, 1.7) : kind === 'trunks' ? 1.0 : kind === 'cauldron' ? 0.9 : kind === 'aframe' ? 0.75 : 0.6;
+      const kind = rng.pick(['barrels', 'barrels', 'trunks', 'cauldron', 'cauldron', 'aframe', 'cage', 'cage', 'crates', 'crates', 'stack', 'brooms'] as const);
+      const fp = kind === 'barrels' ? rng.range(1.0, 1.7) : kind === 'trunks' ? 1.0 : kind === 'cauldron' ? 0.9 : kind === 'aframe' ? 0.75
+        : kind === 'crates' ? rng.range(1.0, 1.5) : kind === 'stack' ? 0.8 : kind === 'brooms' ? 0.9 : 0.6;
       if (!free(s, s + fp)) { s += 0.5; continue; }
       const mid = s + fp / 2;
       const sideSign = side === 'left' ? 1 : -1; // local +X runs with s on the left side
@@ -142,6 +243,42 @@ export function scatterStreetClutter(kit: Kit, layout: StreetLayout, posts: read
           kit.instances.put('clutter:barrel', a, { x: 0.4 * sideSign, y: 0.8 + 0.26, z: 0 }, new THREE.Euler(Math.PI / 2, 0, 0.1), { x: 0.85, y: 0.85, z: 0.85 }, C(0xd8c0a0));
         }
         stats.barrels += n;
+      } else if (kind === 'crates') {
+        // Crates of produce, one stacked, a sack slumped against them
+        const a = anchorAt(mid, side, 0.3);
+        const n = Math.max(2, Math.floor(fp / 0.52));
+        for (let i = 0; i < n; i++) {
+          const x = sideSign * (-fp / 2 + 0.27 + i * 0.52);
+          const rot = new THREE.Euler(0, rng.range(-0.12, 0.12), 0);
+          kit.instances.put('clutter:crate', a, { x, y: 0, z: rng.range(-0.04, 0.04) }, rot, { x: 1, y: 1, z: 1 }, C(0xffffff).multiplyScalar(rng.range(0.75, 1.05)));
+          if (rng.chance(0.7)) kit.instances.put('clutter:heap', a, { x, y: -0.04, z: 0 }, rot, { x: 1, y: 1, z: 1 }, rng.pick(PRODUCE));
+        }
+        if (rng.chance(0.6)) kit.instances.put('clutter:crate', a, { x: sideSign * (-fp / 2 + 0.3), y: 0.37, z: 0 }, new THREE.Euler(0, rng.range(-0.3, 0.3), 0), { x: 1, y: 1, z: 1 }, C(0xd8c8a8));
+        if (rng.chance(0.6)) kit.instances.put('clutter:sack', a, { x: sideSign * (fp / 2 - 0.12), y: 0, z: 0.18 }, new THREE.Euler(rng.range(-0.15, 0.15), rng.range(0, 6), rng.range(-0.2, 0.2)), { x: 1, y: 1, z: 1 }, C(0xffffff).multiplyScalar(rng.range(0.8, 1.05)));
+        stats.crates = (stats.crates ?? 0) + n;
+      } else if (kind === 'stack') {
+        // Nested cauldrons for sale: pewter, brass and copper, stacked upside-down
+        const a = anchorAt(mid, side, 0.4);
+        let y = 0;
+        const tones = [C(0x8a8c90), C(0xc8a050), C(0xc87850), C(0x3a3a3c)];
+        for (let k = 0; k < rng.int(3, 4); k++) {
+          const sc = 1.7 - k * 0.32;
+          const flip = k > 0;
+          kit.instances.put(propKind(kit, 'cauldron'), a, { x: rng.range(-0.02, 0.02), y: flip ? y + 0.32 * sc : y, z: 0 }, new THREE.Euler(flip ? Math.PI : 0, rng.range(0, 6), rng.range(-0.04, 0.04)), { x: sc, y: sc, z: sc }, rng.pick(tones));
+          y += (flip ? 0.3 : 0.29) * sc - 0.02;
+        }
+        stats.cauldrons++;
+      } else if (kind === 'brooms') {
+        // A bundle of besoms leaning against the wall
+        const a = anchorAt(mid, side, 0.28);
+        const n = rng.int(4, 6);
+        for (let i = 0; i < n; i++) {
+          const x = sideSign * (-fp / 2 + 0.15 + (i * (fp - 0.3)) / (n - 1)) + rng.range(-0.03, 0.03);
+          const rot = new THREE.Euler(-0.2 - rng.range(0, 0.08), rng.range(-0.5, 0.5), rng.range(-0.12, 0.12));
+          kit.instances.put('clutter:broom-handle', a, { x, y: 0, z: 0.03 }, rot, { x: 1, y: rng.range(0.9, 1.05), z: 1 }, C(0xffffff).multiplyScalar(rng.range(0.8, 1.1)));
+          kit.instances.put('clutter:broom-twigs', a, { x, y: 0, z: 0.03 }, rot, { x: 1, y: 1, z: 1 }, C(0xffffff).multiplyScalar(rng.range(0.75, 1.1)));
+        }
+        stats.brooms = (stats.brooms ?? 0) + n;
       } else if (kind === 'trunks') {
         trunkStack(kit, anchorAt(mid, side, 0.36), 0, 0, 0, rng.int(2, 3), rng, 0.85);
         stats.trunks++;
@@ -179,6 +316,52 @@ export function scatterStreetClutter(kit: Kit, layout: StreetLayout, posts: read
       stats.weeds++;
     }
   }
+
+  // ---- Bunting strung across the street between the upper floors ---------------
+  // Each end is an iron eye-bracket reaching back from 0.4 m proud of the building
+  // line to 0.8 m behind it, so it meets every facade however far it leans.
+  const ropes: THREE.BufferGeometry[] = [];
+  const brackets: THREE.BufferGeometry[] = [];
+  for (const sb of BUNTING_S) {
+    if (sb > layout.plazaS - 2) continue;
+    const y = 7.0 + rng.range(-0.3, 0.3);
+    const L = layout.getStreetTransform(sb / layout.length, 'left', -0.4);
+    const R = layout.getStreetTransform((sb + rng.range(-1.2, 1.2)) / layout.length, 'right', -0.4);
+    const pa = L.position.clone().setY(L.groundY + y), pb = R.position.clone().setY(R.groundY + y + rng.range(-0.25, 0.25));
+    for (const [p, tr] of [[pa, L], [pb, R]] as const) {
+      const back = p.clone().addScaledVector(tr.inward, -1.2);
+      const dir = p.clone().sub(back);
+      brackets.push(new THREE.CylinderGeometry(0.018, 0.018, dir.length(), 6).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize())).translate((p.x + back.x) / 2, p.y, (p.z + back.z) / 2));
+      brackets.push(new THREE.TorusGeometry(0.035, 0.008, 5, 10).translate(p.x, p.y - 0.035, p.z));
+    }
+    const span = pa.distanceTo(pb);
+    const sagD = 0.45 + span * 0.04;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 24; i++) { const u = i / 24; pts.push(pa.clone().lerp(pb, u).add(new THREE.Vector3(0, -sagD * 4 * u * (1 - u) - 0.04, 0))); }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    ropes.push(new THREE.TubeGeometry(curve, 32, 0.007, 4, false));
+    const nFlags = Math.floor(span / 0.32);
+    const across = pb.clone().sub(pa).setY(0).normalize();
+    const yaw = Math.atan2(-across.z, across.x);
+    for (let i = 1; i < nFlags; i++) {
+      const p = curve.getPointAt(i / nFlags);
+      const anchor = new THREE.Object3D();
+      anchor.position.copy(p);
+      anchor.rotation.set(rng.range(-0.25, 0.25), yaw, rng.range(-0.06, 0.06));
+      anchor.updateMatrix(); anchor.matrixWorld.copy(anchor.matrix); anchor.matrixAutoUpdate = false;
+      kit.instances.add('clutter:pennant', anchor, new THREE.Matrix4(), BUNTING[(i + Math.round(sb)) % BUNTING.length]);
+    }
+    stats.bunting = (stats.bunting ?? 0) + 1;
+  }
+  if (ropes.length) {
+    const rope = new THREE.Mesh(merge(...ropes), kit.mats.memo('rope', () => new THREE.MeshStandardMaterial({ color: 0xd8c8a0, roughness: 0.9 })));
+    const brk = new THREE.Mesh(merge(...brackets), kit.mats.get('iron'));
+    rope.name = 'bunting-rope'; brk.name = 'bunting-brackets';
+    for (const m of [rope, brk]) { m.castShadow = true; m.receiveShadow = true; group.add(m); }
+  }
+
+  // ---- Market stalls round the plaza (striped awnings over trestle counters) -------
+  buildStalls(kit, layout, rng, group, footprints, posts, stats);
 
   // Hanging cages with owls: dynamic instanced meshes, swaying and bobbing.
   const M = kit.mats;
