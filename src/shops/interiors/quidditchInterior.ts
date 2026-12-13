@@ -34,7 +34,7 @@ export const TEAMS: [string, string, string, string][] = [
   ['Kestrel Moor Kites', '#1d5fa8', '#f4f1e6', '#ffffff'],
   ['Grimsby Gargoyles', '#2c6a3a', '#c8c8c0', '#f4f4ec'],
   ['Dunmore Drakes', '#5a2a82', '#e8a020', '#ffe8b0'],
-  ['Wexley Wasps', '#e8b010', '#1a1a1a', '#1a1a1a'],
+  ['Ashcombe Hornets', '#e8b010', '#1a1a1a', '#1a1a1a'],
 ];
 
 /** Emerald wall with fine gold pinstripes and a tiny gold diamond between. */
