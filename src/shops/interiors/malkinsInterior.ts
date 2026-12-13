@@ -1,5 +1,5 @@
 /**
- * The walk-in salon of Madam Malkin's Robes for All Occasions.
+ * The walk-in salon of Thistledown & Plum, robes and finery.
  *
  * Room (shop-local metres): x ∈ [−2.9, 2.9], z ∈ [−7.7, −2.15], entered
  * through a short vestibule from the double doors. Rose-and-plum damask over
@@ -334,7 +334,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
     // a fashion plate above
     const plate = new THREE.MeshStandardMaterial({ map: fashionPlate(), roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.18 });
     plate.emissiveMap = plate.map;
-    room.frame(rRight, 2.55, FL + 3.15, 0.95, 0.6, room.signMat('malkin-motto', ['Robes for All Occasions', 'fitted while you wait'], { w: 512, h: 256, ground: '#f6ead2', ink: '#5a1f4a', accent: '#c89a2a', italicLast: true }, 0.3), gold, 0.03);
+    room.frame(rRight, 2.55, FL + 3.15, 0.95, 0.6, room.signMat('malkin-motto', ['Robes & Finery', 'fitted while you wait'], { w: 512, h: 256, ground: '#f6ead2', ink: '#5a1f4a', accent: '#c89a2a', italicLast: true }, 0.3), gold, 0.03);
     room.frame(rRight, 4.35, FL + 1.7, 0.55, 0.72, plate, gold, 0.03);
   }
 
@@ -678,7 +678,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
       g.position.set(pad.x - 0.06 + 0.05 * Math.sin(tt * 2.1), pad.y + 0.03 + 0.012 * Math.abs(Math.sin(tt * 9)), pad.z - 0.1 + ((tt * 0.05) % 0.2));
       g.rotation.set(-0.35 + 0.05 * Math.sin(tt * 9), 0.3, -0.3 + 0.08 * Math.sin(tt * 4.5));
     });
-    room.interactables.push({ object: g, activate(fx) { t0 = room.now; fx.sound('swish', room.toWorld(pad)); fx.toast('New order: one set of plain black work robes, rather urgently.', 'rgba(240,220,255,0.85)'); } });
+    room.interactables.push({ object: g, activate(fx) { t0 = room.now; fx.sound('swish', room.toWorld(pad)); fx.toast('New order: a midnight-blue cloak with star-stitched cuffs, by Thursday.', 'rgba(240,220,255,0.85)'); } });
   }
 
   // ---- Hat stand and hat-box tower by the entrance ------------------------------------------------------------
@@ -704,7 +704,7 @@ export function buildMalkinsInterior(kit: Kit, rng: SeededRandom, doorLeaves: TH
 
   // ---- Partition posters and rugs ---------------------------------------------------------------------------
   room.frame(rPartR, Math.max(0.5, rPartR.len / 2 - 0.1), FL + 1.9, 1.0, 0.62, room.signMat('alterations', ['ALTERATIONS', 'hems · sleeves · enchantments'], { ground: '#5a1f4a', ink: '#f6d690', accent: '#f6d690', italicLast: true }, 0.3), gold);
-  room.frame(rPartL, Math.max(0.5, rPartL.len / 2 + 0.1), FL + 1.9, 1.0, 0.62, room.signMat('uniforms', ['School Robes', 'plain black · three sets'], { ground: '#f6ead2', ink: '#3a1a3a', accent: '#7a2a78', italicLast: true }, 0.3), gold);
+  room.frame(rPartL, Math.max(0.5, rPartL.len / 2 + 0.1), FL + 1.9, 1.0, 0.62, room.signMat('uniforms', ['Travelling Cloaks', 'lined · hooded · warm'], { ground: '#f6ead2', ink: '#3a1a3a', accent: '#7a2a78', italicLast: true }, 0.3), gold);
   {
     const rugTex = (() => {
       const S = 256, cnv = document.createElement('canvas'); cnv.width = S; cnv.height = S * 1.6;

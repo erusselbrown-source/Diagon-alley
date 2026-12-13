@@ -1,5 +1,5 @@
 /**
- * The walk-in shop of Slug & Jiggers Apothecary — cluttered and mysterious,
+ * The walk-in shop of Mortlake & Pipp, apothecary — cluttered and mysterious,
  * but warmly lit by a crackling hearth, oil lanterns and glowing jars.
  *
  * Room (shop-local metres): x ∈ [−2.45, 2.45], z ∈ [−7.7, −2.15], floor 0.32,
@@ -43,7 +43,7 @@ function drawerTexture(seed: number): THREE.CanvasTexture {
   c.width = c.height = S;
   const g = c.getContext('2d')!;
   g.fillStyle = '#3a2414'; g.fillRect(0, 0, S, S);
-  const names = ['Wormwood', 'Asphodel', 'Moonseed', 'Bat Spleen', 'Newt Tails', 'Fluxweed', 'Knotgrass', 'Rue', 'Snake Fang', 'Nettles', 'Starwort', 'Bezoars', 'Mallow', 'Galingale', 'Toadstool', 'Hellebore'];
+  const names = ['Wormwood', 'Glimmerroot', 'Hushmoss', 'Puffcap', 'Comet Dust', 'Whistlebark', 'Sprite Salt', 'Rue', 'Dragonsnap', 'Nettles', 'Starwort', 'Owlfeather', 'Mallow', 'Galingale', 'Toadstool', 'Honeyburr'];
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
     const x = i * 64, y = j * 64;
     g.fillStyle = '#6a3e22'; g.fillRect(x + 3, y + 3, 58, 58);
@@ -505,7 +505,7 @@ export function buildApothecaryInterior(kit: Kit, rng: SeededRandom, doorLeaves:
   inst.define('eye', merge(new THREE.SphereGeometry(0.018, 8, 6), new THREE.SphereGeometry(0.008, 6, 4).translate(0, 0, 0.015)), M.memo('ap-beetle', () => new THREE.MeshStandardMaterial({ color: 0x101814, roughness: 0.15, metalness: 0.4, emissive: 0x204030, emissiveIntensity: 0.4 })));
   inst.define('root', merge(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0, 0, 0), V3(0.05, 0.03, 0.02), V3(0.1, 0.0, 0.06), V3(0.16, 0.02, 0.04)]), 12, 0.014, 5, false)), M.display('oak', 0.4));
   inst.define('grub', new THREE.CapsuleGeometry(0.012, 0.03, 4, 6), M.glow(0xc8ff60, 1.6));
-  barrel(-1.55, -2.85, 0.72, 'Beetle Eyes', (y) => {
+  barrel(-1.55, -2.85, 0.72, 'Glimmer Beans', (y) => {
     room.bucket.add(M.memo('ap-heap-dark', () => new THREE.MeshStandardMaterial({ color: 0x1a1a14, roughness: 0.6 })), new THREE.CircleGeometry(0.23, 24).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(-1.55, y - 0.005, -2.85));
     for (let i = 0; i < 70; i++) { const a = rng.range(0, 6.28), r = Math.sqrt(rng.next()) * 0.21; inst.put('eye', -1.55 + Math.cos(a) * r, y + 0.01 + (0.21 - r) * 0.2, -2.85 + Math.sin(a) * r, { x: 1, y: 1, z: 1 }, 0xffffff, [rng.range(-1, 1), rng.range(0, 6), 0]); }
   });
@@ -536,7 +536,7 @@ export function buildApothecaryInterior(kit: Kit, rng: SeededRandom, doorLeaves:
     }
     room.staticG.add(b.build('sacks'));
     room.circles.push({ x: -2.0, z: -2.5, r: 0.32 });
-    room.frame(rPartL, rPartL.len / 2, FL + 2.0, 0.8, 0.55, room.signMat('ap-notice', ['FRESH TODAY', 'Moonseed · Asphodel', 'no credit for curses'], { ground: '#efe0bc', ink: '#3a2010', accent: '#2a6a6a', italicLast: true }, 0.28), darkOak);
+    room.frame(rPartL, rPartL.len / 2, FL + 2.0, 0.8, 0.55, room.signMat('ap-notice', ['FRESH TODAY', 'Hushmoss · Glimmerroot', 'no credit for curses'], { ground: '#efe0bc', ink: '#3a2010', accent: '#2a6a6a', italicLast: true }, 0.28), darkOak);
   }
 
   // ---- Beams, herb bundles, garlic, lanterns ------------------------------------------------------------------

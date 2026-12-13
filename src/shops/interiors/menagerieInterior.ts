@@ -1,5 +1,5 @@
 /**
- * The walk-in Magical Menagerie: cramped, noisy and cheerful.
+ * The walk-in shop of Whiskerwood's creature emporium: cramped, noisy and cheerful.
  *
  * Room (shop-local metres): x ∈ [−2.45, 2.45], z ∈ [−7.7, −2.15], entered
  * through a central vestibule. Honey floorboards, sunny striped paper over
@@ -278,16 +278,18 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
   // ---- Left wall: stacked cages -----------------------------------------------------------------
   const CW = 0.72, NCAGE = 5, TIER = 0.56, D = 0.56, PL = 0.22, U0 = 0.2;
   const cageTop = FL + PL + 3 * TIER;
+  const capTop = cageTop + 0.075;
   const eyePairs: THREE.Object3D[] = [];
   let wheel: THREE.Object3D | null = null, runner: THREE.Object3D | null = null;
   {
     const r = rLeft, L = CW * NCAGE;
     const b = new GeometryBucket();
     b.box(emerald, L + 0.04, PL, D + 0.02, 0.012, { x: U0 + L / 2, y: FL + PL / 2, z: (D + 0.02) / 2 });
-    b.box(oak, L, 3 * TIER, 0.02, 0.004, { x: U0 + L / 2, y: FL + PL + 1.5 * TIER, z: 0.012 });
+    b.box(oak, L, 3 * TIER, 0.02, 0.004, { x: U0 + L / 2, y: FL + PL + 1.5 * TIER, z: 0.06 }); // proud of the wainscot
     for (let k = 0; k <= 3; k++) b.box(oak, L + 0.04, 0.03, D, 0.006, { x: U0 + L / 2, y: FL + PL + k * TIER + (k === 0 ? 0.015 : k === 3 ? -0.015 : 0), z: D / 2 });
     for (let i = 0; i <= NCAGE; i++) b.box(oak, 0.03, 3 * TIER, D, 0.006, { x: U0 + i * CW + (i === 0 ? 0.015 : i === NCAGE ? -0.015 : 0), y: FL + PL + 1.5 * TIER, z: D / 2 });
-    b.add(cream, extrudeProfile(PROFILES.cornice(0.07), L + 0.1), new THREE.Matrix4().makeTranslation(U0 - 0.05, cageTop + 0.0, D - 0.04));
+    b.box(cream, L + 0.08, 0.05, D + 0.04, 0.012, { x: U0 + L / 2, y: cageTop + 0.025, z: (D + 0.04) / 2 });
+    b.box(oak, L + 0.1, 0.025, D + 0.06, 0.008, { x: U0 + L / 2, y: cageTop + 0.0625, z: (D + 0.06) / 2 });
     inst.define('bar', new THREE.CylinderGeometry(0.005, 0.005, 1, 6), M.display('brass', 0.3));
     for (let k = 0; k < 3; k++) {
       const y0 = FL + PL + k * TIER + 0.015, h = TIER - 0.03;
@@ -350,11 +352,11 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
           break;
         case 'eyes': {
           const g = room.dyn(`eyes-${k}-${i}`);
-          const p = at(r, u, y + 0.16, 0.235);
+          const p = at(r, u, y + 0.16, 0.27);
           g.position.copy(p); g.rotation.y = r.phi;
-          for (const sx of [-1, 1]) room.mesh(sph(0.02, 12, 8).scale(1, 1.2, 0.5), glowEye, g, sx * 0.04, 0, 0);
+          room.mesh(merge(sph(0.02, 12, 8).scale(1, 1.2, 0.5).translate(-0.04, 0, 0), sph(0.02, 12, 8).scale(1, 1.2, 0.5).translate(0.04, 0, 0)), glowEye, g);
           // a shy dark shape behind them
-          const q = at(r, u, y + 0.13, 0.13);
+          const q = at(r, u, y + 0.13, 0.17);
           staticCritters.put(paint(fuzzBall(0.1, 7 + i, 2).scale(1.3, 1, 1), 0x2a1a3a), M4(q.x, q.y, q.z, r.phi));
           eyePairs.push(g);
           break;
@@ -384,7 +386,7 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
     // The glowing-shelled tortoise in the cage shares the terrarium's shell material (added below).
     tortoiseCageShells = tortShellParts;
     // Cat asleep on top of the stack, and a seed sack or two
-    placeStatic(cat(0x6a5a50, 0xe8dcc8, 0xd0e060, 0x4a3a30), onRun(r, U0 + 3.7 * CW, cageTop + 0.01, D / 2, 0.9, 1.0));
+    placeStatic(cat(0x6a5a50, 0xe8dcc8, 0xd0e060, 0x4a3a30), onRun(r, U0 + 3.7 * CW, capTop, D / 2, 0.9, 1.0));
     room.proxy(room.dyn('cage-hit'), new THREE.BoxGeometry(0.2, 3 * TIER, L), room.xl(ZP) + D - 0.05, FL + PL + 1.5 * TIER, ZP - U0 - L / 2);
   }
 
@@ -560,8 +562,8 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
     { // oil lamp (emissive glass chimney)
       const p = lp(cu0 + 0.2, CD - 0.42);
       rb.add(brass, lathe([[0, 0], [0.07, 0], [0.075, 0.015], [0.03, 0.03], [0.06, 0.09], [0.05, 0.12], [0.02, 0.13], [0, 0.13]], 16), new THREE.Matrix4().makeTranslation(p.x, p.y, p.z));
-      rb.add(M.glow(0xffc070, 2.0), lathe([[0, 0], [0.03, 0], [0.045, 0.05], [0.03, 0.12], [0.025, 0.18], [0, 0.18]], 14), new THREE.Matrix4().makeTranslation(p.x, p.y + 0.13, p.z));
-      room.lights.push({ position: V3(p.x, p.y + 0.35, p.z), color: C(0xffc078), distance: 4.5, decay: 1.6, intensity: () => 3.2 + 0.2 * Math.sin(room.now * 7) });
+      rb.add(M.glow(0xffc070, 0.7), lathe([[0, 0], [0.03, 0], [0.045, 0.05], [0.03, 0.12], [0.025, 0.18], [0, 0.18]], 14), new THREE.Matrix4().makeTranslation(p.x, p.y + 0.13, p.z));
+      { const q = lp(cu0 + 0.2, CD + 0.5); room.lights.push({ position: V3(q.x, q.y + 0.6, q.z), color: C(0xffc078), distance: 3.5, decay: 1.8, intensity: () => 1.1 + 0.1 * Math.sin(room.now * 7) }); }
     }
     // supply shelves above the counter
     const y0 = FL + 1.45, rows = 3, rowH = 0.45, SD = 0.3;
@@ -839,7 +841,7 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
     for (const [rx, rz, ry] of [[0, S / 2 - 0.012, 0], [0, -S / 2 + 0.012, 0], [S / 2 - 0.012, 0, Math.PI / 2], [-S / 2 + 0.012, 0, Math.PI / 2]] as const) {
       for (let k = 0; k < 3; k++) b.box(pine, S - 0.03, S / 3 - 0.012, 0.024, 0.004, { x: rx, y: (S / 3) * (k + 0.5), z: rz }, new THREE.Euler(0, ry, 0));
     }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(oak, 0.05, S, 0.05, 0.006, { x: sx * (S / 2 - 0.02), y: S / 2, z: sz * (S / 2 - 0.02) });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(pine, 0.05, S, 0.05, 0.006, { x: sx * (S / 2 - 0.02), y: S / 2, z: sz * (S / 2 - 0.02) });
     b.box(pine, S - 0.04, 0.02, S - 0.04, 0.004, { x: 0, y: 0.03, z: 0 });
     b.add(room.signMat('mn-crate', ['THIS WAY UP', 'do not feed'], { w: 256, h: 128, ground: '#e8c890', ink: '#a02818', accent: '#a02818' }, 0.2), new THREE.PlaneGeometry(0.4, 0.17), new THREE.Matrix4().makeTranslation(0, S * 0.55, S / 2 + 0.003));
     g.add(b.build('crate'));
@@ -847,14 +849,14 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
     lid.position.set(0, S, -S / 2);
     const lb = new GeometryBucket();
     for (let k = 0; k < 4; k++) lb.box(pine, S + 0.02, 0.025, S / 4 - 0.01, 0.004, { x: 0, y: 0.0125, z: (S / 4) * (k + 0.5) });
-    lb.box(oak, S - 0.1, 0.03, 0.05, 0.006, { x: 0, y: 0.035, z: S / 2 });
+    lb.box(pine, S - 0.1, 0.03, 0.05, 0.006, { x: 0, y: 0.035, z: S / 2 });
     lid.add(lb.build('lid'));
     const lumps = new Sculpt();
     for (const [x, y, z, r, c] of [[-0.1, 0.45, 0.02, 0.13, 0x8a4ac0], [0.12, 0.47, -0.08, 0.12, 0x6a3a9a], [0.06, 0.5, 0.12, 0.09, 0xa05ad0]] as const) lumps.add(fuzzBall(r, x * 30 + 2, 2), c, x, y, z);
     const lm = room.mesh(lumps.build(), critter, g);
     const eyes = room.dyn('crate-eyes', g);
     eyes.position.set(-0.02, S - 0.02, S / 2 - 0.12);
-    for (const sx of [-1, 1]) room.mesh(sph(0.022, 12, 8).scale(1, 1.25, 0.6), glowEye, eyes, sx * 0.05, 0, 0);
+    room.mesh(merge(sph(0.022, 12, 8).scale(1, 1.25, 0.6).translate(-0.05, 0, 0), sph(0.022, 12, 8).scale(1, 1.25, 0.6).translate(0.05, 0, 0)), glowEye, eyes);
     room.circles.push({ x: cx, z: cz, r: 0.48 });
     let t0 = -10;
     room.tick((_dt, t) => {
@@ -947,7 +949,7 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
       }
       b.add(brass, sph(0.022, 10, 8), new THREE.Matrix4().makeTranslation(0, by + h + 0.02, 0));
       b.add(brass, new THREE.TorusGeometry(0.03, 0.005, 6, 14), new THREE.Matrix4().makeTranslation(0, by + h + 0.06, 0));
-      b.add(M.get('iron'), new THREE.CylinderGeometry(0.004, 0.004, -by - h - 0.09, 4), new THREE.Matrix4().makeTranslation(0, (by + h + 0.09) / 2, 0));
+      b.add(brass, new THREE.CylinderGeometry(0.004, 0.004, -by - h - 0.09, 4), new THREE.Matrix4().makeTranslation(0, (by + h + 0.09) / 2, 0));
       b.add(brass, new THREE.CylinderGeometry(0.004, 0.004, 2 * r - 0.02, 5).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, by + 0.16, 0));
       b.add(brass, new THREE.CylinderGeometry(0.05, 0.05, 0.015, 12), new THREE.Matrix4().makeTranslation(0, -0.008, 0));
       g.add(b.build('birdcage'));
@@ -1001,7 +1003,7 @@ export function buildMenagerieInterior(kit: Kit, rng: SeededRandom, doorLeaves: 
 
   // ★ Golden Ducks
   room.hideDucks('menagerie', [
-    [at(rLeft, U0 + 0.6, cageTop, D / 2 - 0.05), rLeft.phi],                     // on top of the cage stack
+    [at(rLeft, U0 + 0.6, capTop, D / 2 - 0.05), rLeft.phi],                     // on top of the cage stack
     [V3(te.x1 + 0.02, branchY + 0.115, branchZ), -0.6],                        // at the end of the raven branch
     [at(rRight, cu1 - 0.25, FL + 1.45 + 3 * 0.45 + 0.015, 0.15), rRight.phi],      // on top of the supply shelves
   ]);

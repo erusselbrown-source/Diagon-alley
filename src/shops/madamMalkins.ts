@@ -1,5 +1,5 @@
 /**
- * Madam Malkin's Robes for All Occasions. An elegant mauve-and-plum front:
+ * Thistledown & Plum, robes and finery. An elegant mauve-and-plum front:
  * twin bow windows hung inside with swagged velvet drapes and tasselled
  * tails, a robed dress form in each, gold-leaf lettering on a deep plum
  * fascia, rose stucco upper storeys with flower-filled window boxes and a
@@ -57,7 +57,7 @@ function windowForm(kit: Kit, robe: THREE.Material): THREE.Group {
 
 export const MADAM_MALKINS: ShopModule = {
   id: 'madam-malkins',
-  name: "Madam Malkin's Robes for All Occasions",
+  name: 'Thistledown & Plum',
   frontage: W,
   depth: DEPTH,
   build({ kit }) {
@@ -70,7 +70,7 @@ export const MADAM_MALKINS: ShopModule = {
     const sf = planShopfront(kit, W, {
       height: H0,
       items: [{ kind: 'bay', width: 2, projection: 0.48, panes: [2, 3], facets: 3 }, { kind: 'door', width: 1.3, glazed: true, fanlight: true, openable: true }, { kind: 'bay', width: 2, projection: 0.48, panes: [2, 3], facets: 3 }],
-      name: "MADAM MALKIN'S", sub: 'Robes for All Occasions', letterStyle: 'gold', fasciaColor: '#2e0828',
+      name: 'THISTLEDOWN & PLUM', sub: 'Robes & Finery for Every Season', letterStyle: 'gold', fasciaColor: '#2e0828',
       paint: mauve, muntin: plum, doorLeaf: plum, floor: FLOOR, wear: 0.02, interiorGlow: 0xffd2c0, interior: 'plaster', fasciaHeight: 0.7,
     });
     const up = (y: number, h: number, n: number, ww: number) => Array.from({ length: n }, (_, i) => ({ kind: 'window' as const, x: (W * (i + 0.5)) / n - ww / 2, y, width: ww, height: h }));
@@ -149,7 +149,7 @@ export const MADAM_MALKINS: ShopModule = {
     // ---- Hanging sign: gilt-framed plum board -----------------------------------------------------------
     const sign = buildHangingSign(kit, {
       armLength: 1.15,
-      board: { width: 0.78, height: 0.5, lettering: { text: 'Robes', sub: 'for all occasions', ground: '#4a1240', style: 'gold', wear: 0.08, seed: 'malkin-sign', italic: true }, frame: gold },
+      board: { width: 0.78, height: 0.5, lettering: { text: 'Robes', sub: '& finery', ground: '#4a1240', style: 'gold', wear: 0.08, seed: 'malkin-sign', italic: true }, frame: gold },
       length: 0.62,
     });
     sign.group.position.set(W / 2 - 0.3, 0.55, 0.02);
