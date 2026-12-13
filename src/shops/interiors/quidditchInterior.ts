@@ -375,17 +375,18 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
     const cups: THREE.Mesh[] = [];
     const cupGeo = lathe([[0, 0], [0.07, 0], [0.07, 0.02], [0.02, 0.04], [0.018, 0.12], [0.035, 0.14], [0.09, 0.2], [0.1, 0.3], [0.092, 0.31], [0.08, 0.22], [0, 0.18]], 22);
     const handleGeo = new THREE.TorusGeometry(0.045, 0.008, 6, 14, Math.PI).rotateZ(-Math.PI / 2);
+    // cup + both handles baked into one geometry (one draw per trophy)
+    const cupFull = mergeGeometries([cupGeo, ...[-1, 1].map((sx) => handleGeo.clone().rotateY(sx > 0 ? 0 : Math.PI).translate(sx * 0.1, 0.24, 0))].map((x) => normalizeForMerge(x.clone())), false)!;
     const shine = new THREE.MeshStandardMaterial({ color: 0xffc640, metalness: 1, roughness: 0.18, emissive: 0x7a5200, emissiveIntensity: 0.6 });
     const shineS = new THREE.MeshStandardMaterial({ color: 0xeef2f6, metalness: 1, roughness: 0.15, emissive: 0x40464c, emissiveIntensity: 0.5 });
     [[0.35, 0], [0.8, 1], [1.3, 0], [1.85, 1], [2.2, 0], [0.55, 2], [1.05, 3], [1.6, 2], [2.1, 3]].forEach(([x, k], i) => {
       const tier = k >= 2 ? 1 : 0;
       const silverCup = k % 2 === 1;
       const s = i === 2 ? 1.5 : rng.range(0.75, 1.1);
-      const cup = new THREE.Mesh(cupGeo, silverCup ? shineS : shine);
+      const cup = new THREE.Mesh(cupFull, silverCup ? shineS : shine);
       cup.position.set(x, [FL + 1.57, FL + 2.07][tier], ZB + 0.2);
       cup.scale.setScalar(s);
       g.add(cup);
-      for (const sx of [-1, 1]) { const hdl = new THREE.Mesh(handleGeo, silverCup ? shineS : shine); hdl.position.set(sx * 0.1, 0.24, 0); hdl.rotation.y = sx > 0 ? 0 : Math.PI; cup.add(hdl); }
       cups.push(cup);
     });
     // plinth plaque under the big cup
@@ -463,6 +464,9 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
       const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.015), flat(parseInt(a.slice(1), 16), 0.9));
       tail.position.set(0.07, 1.33, 0.2); tail.rotation.set(-0.15, 0, 0.08);
       spin.add(tail);
+      // bake the static parts of the form (the flaring robe stays its own mesh)
+      robe.userData.keep = true;
+      spin.add(mergeStatic(spin, `mannequin-${k}-form`));
       circles.push({ x, z, r: 0.38 });
       let t0 = -10;
       tickers.push((_dt, t) => {
