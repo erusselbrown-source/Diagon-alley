@@ -43,7 +43,7 @@ export const OLLIVANDERS: ShopModule = {
     // The window: one wand on a faded purple, gold-piped cushion atop a turned stand.
     const bay = built.displays[0];
     const brass = M.get('brass');
-    const velvet = M.tinted('velvet', 0xe8c8f0, 'olli-velvet-window');
+    const velvet = M.tinted('velvet', new THREE.Color(2.1, 1.75, 2.2), 'olli-velvet-window');
     const cushion = new THREE.Group();
     {
       const HX = 0.3, HZ = 0.2;
@@ -84,10 +84,10 @@ export const OLLIVANDERS: ShopModule = {
         cushion.add(tassel, knot);
       }
       // the wand: a turned handle with collars, tapering shaft, a faint warm glint at the tip
-      const wand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.0115, 0], [0.013, 0.012], [0.0135, 0.034], [0.0098, 0.045], [0.012, 0.058], [0.0112, 0.095], [0.0082, 0.105], [0.0078, 0.113], [0.0054, 0.36], [0.0022, 0.372], [0, 0.372]].map(([r, y]) => new THREE.Vector2(r, y)), 12).rotateZ(-Math.PI / 2), M.tinted('oak', 0x5a3a26, 'wand'));
+      const wand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.0115, 0], [0.013, 0.012], [0.0135, 0.034], [0.0098, 0.045], [0.012, 0.058], [0.0112, 0.095], [0.0082, 0.105], [0.0078, 0.113], [0.0054, 0.36], [0.0022, 0.372], [0, 0.372]].map(([r, y]) => new THREE.Vector2(r, y)), 12).rotateZ(-Math.PI / 2), M.tinted('oak', 0xb08058, 'olli-window-wand'));
       wand.position.set(-0.17, 0.42, -0.05);
       wand.rotation.set(0, 0.3, 0.035);
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glow(0xffd88a, 2.5));
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glow(0xffd88a, 4));
       glint.position.set(0.372, 0, 0);
       wand.add(glint);
       cushion.add(wand);

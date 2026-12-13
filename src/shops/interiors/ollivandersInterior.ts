@@ -411,7 +411,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
   const darkWood = M.tinted('oak', 0x7a5640, 'olli-dark');
   const counterWood = M.tinted('oak', 0xd09868, 'olli-counter');
   const plaster = M.tinted('plaster', 0xc8a888, 'olli-plaster');
-  const velvet = M.tinted('velvet', 0xd8b8e0, 'olli-velvet');
+  const velvet = M.tinted('velvet', new THREE.Color(1.9, 1.5, 1.9), 'olli-velvet');
   const floorTex = floorboards('olli-floor');
   const floorMat = new THREE.MeshStandardMaterial({ map: floorTex.map, roughnessMap: floorTex.rough, roughness: 1, metalness: 0 });
   floorMat.name = 'olli-floor';
@@ -715,6 +715,8 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
   };
   lantern(0.95, 2.9, -2.95, 1.3);
   lantern(-0.85, 2.95, -5.6, 0.9);
+  // the bracket lantern by the front door (built with the facade) lights the step, window and fascia
+  lights.push({ position: V3(2.06, 2.58, 0.5), color: C(0xffb868), distance: 5.5, decay: 1.5, intensity: () => 4 });
   lights.push({ position: V3(0.95, 2.85, -2.95), color: C(0xffb060), distance: 6.5, decay: 1.4, intensity: () => 6 });
   lights.push({ position: V3(-0.85, 2.85, -5.6), color: C(0xff9a50), distance: 5, decay: 1.5, intensity: () => 3.2 });
 
