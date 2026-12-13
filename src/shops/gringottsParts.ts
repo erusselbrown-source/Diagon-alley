@@ -259,13 +259,13 @@ export function weatheredMarble(base: THREE.MeshStandardMaterial, groundY: numbe
 export function carraraMap(seed = 'gringotts-carrara'): THREE.CanvasTexture {
   const S = 1024;
   const rng = new SeededRandom(seed);
-  const tables = Array.from({ length: 6 }, () => { const t = new Float32Array(64 * 64); for (let i = 0; i < t.length; i++) t[i] = rng.next(); return t; });
-  // periodic value noise: period `p` cells across the tile (p ≤ 64)
+  const tables = Array.from({ length: 6 }, () => { const t = new Float32Array(256 * 256); for (let i = 0; i < t.length; i++) t[i] = rng.next(); return t; });
+  // periodic value noise: period `p` cells across the tile (p ≤ 256)
   const vn = (t: Float32Array, x: number, y: number, p: number) => {
     const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
     const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     const i0 = ((xi % p) + p) % p, j0 = ((yi % p) + p) % p, i1 = (i0 + 1) % p, j1 = (j0 + 1) % p;
-    const a = t[j0 * 64 + i0], b = t[j0 * 64 + i1], c = t[j1 * 64 + i0], d = t[j1 * 64 + i1];
+    const a = t[j0 * 256 + i0], b = t[j0 * 256 + i1], c = t[j1 * 256 + i0], d = t[j1 * 256 + i1];
     return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
   };
   const fbm = (t: Float32Array, u: number, v: number, f: number, oct: number) => {
