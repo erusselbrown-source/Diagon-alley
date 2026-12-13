@@ -1045,7 +1045,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
       mouth.moveTo(-1.45, 0); mouth.lineTo(1.45, 0); mouth.lineTo(1.45, 1.0); mouth.absarc(0, 1.0, 1.45, 0, Math.PI, false); mouth.lineTo(-1.45, 0);
       mouth.holes.push(new THREE.Path().moveTo(-1.15, 0).lineTo(-1.15, 1.0).absarc(0, 1.0, 1.15, Math.PI, 0, true).lineTo(1.15, 0).lineTo(-1.15, 0));
       cb.add(dressed, new THREE.ExtrudeGeometry(mouth, { depth: 0.25, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1, curveSegments: 14 }), new THREE.Matrix4().makeTranslation(TRACK_X, FY - PIT - 0.4, CZ1 + 0.05));
-      cb.box(dressed, 0.36, 0.5, 0.35, 0.03, { x: TRACK_X, y: FY - PIT + 2.55, z: CZ1 + 0.2 }, undefined, WS);
+      cb.box(dressed, 0.36, 0.5, 0.35, 0.03, { x: TRACK_X, y: FY - PIT + 1.9, z: CZ1 + 0.2 }, undefined, WS);
       // signal lamps along the descent, dwindling into the dark
       for (let i = 0; i < 6; i++) {
         const t = 0.15 + i * 0.15, q = path.getPointAt(Math.min(0.98, t));
