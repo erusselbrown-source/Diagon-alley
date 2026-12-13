@@ -1,11 +1,12 @@
 /**
- * Ollivanders — Makers of Fine Wands. A narrow, peeling dark-navy front with
+ * Ollivanders, the wand shop. A narrow, peeling dark-navy front with
  * faded gold-leaf serif lettering over a bowed bay window, a visibly sagging
  * first floor, a steep fretted gable, and a single velvet cushion bearing one
  * wand in the window, with wand boxes stacked to the ceiling behind.
  */
 import * as THREE from 'three';
-import { buildHangingSign, buildTownhouse, mergeStatic, planShopfront, sagStorey } from '../architecture/kit';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GeometryBucket, buildHangingSign, buildTownhouse, mergeStatic, planShopfront, sagStorey } from '../architecture/kit';
 import { dressWindow } from '../props/dioramas';
 import { buildOllivandersInterior } from './interiors/ollivandersInterior';
 import type { ShopModule } from './index';
@@ -25,7 +26,7 @@ export const OLLIVANDERS: ShopModule = {
       height: 3.85,
       items: [{ kind: 'bay', width: 2.35, projection: 0.55, panes: [2, 4], facets: 5 }, { kind: 'door', width: 0.92, glazed: false, openable: true }],
       name: 'OLLIVANDERS', sub: 'Wandmakers of Very Long Standing', letterStyle: 'gold', fasciaColor: '#141d3c',
-      paint: navy, muntin: M.tinted('oak', 0x5a5a6a, 'dark-muntin'), floor, wear: 0.62, interiorGlow: 0xffb060, interior: 'oak',
+      paint: navy, muntin: M.tinted('oak', 0x5a5a6a, 'dark-muntin'), floor, wear: 0.48, interiorGlow: 0xffb060, interior: 'oak',
     });
     const house = buildTownhouse(kit, {
       name: 'ollivanders', width: w, depth: 8, side: 'brick', trim: navy,
@@ -39,33 +40,80 @@ export const OLLIVANDERS: ShopModule = {
     const ground = house.storeys[0];
     const built = sf.build(ground);
 
-    // The window: one velvet cushion on a turned stand, one wand.
+    // The window: one wand on a faded purple, gold-piped cushion atop a turned stand.
     const bay = built.displays[0];
-    const velvet = M.get('velvet');
+    const brass = M.get('brass');
+    const velvet = M.tinted('velvet', 0xe8c8f0, 'olli-velvet-window');
     const cushion = new THREE.Group();
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 16), velvet);
-    pad.scale.set(0.36, 0.09, 0.24);
-    pad.position.y = 0.36;
-    const stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.17, 0.03], [0.07, 0.08], [0.05, 0.22], [0.09, 0.27], [0.13, 0.29], [0, 0.29]].map(([x, y]) => new THREE.Vector2(x, y)), 18), M.get('oak'));
-    cushion.add(stand, pad);
-    for (const [x, z] of [[-0.3, -0.18], [0.3, -0.18], [-0.3, 0.18], [0.3, 0.18]]) {
-      const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 8), M.get('brass'));
-      tassel.position.set(x, 0.31, z);
-      cushion.add(tassel);
+    {
+      const HX = 0.3, HZ = 0.2;
+      let pillow: THREE.BufferGeometry = new THREE.BoxGeometry(HX * 2, 0.12, HZ * 2, 24, 4, 16);
+      pillow.deleteAttribute('normal'); pillow.deleteAttribute('uv');
+      pillow = mergeVertices(pillow);
+      const p = pillow.getAttribute('position') as THREE.BufferAttribute;
+      const uv: number[] = [];
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const nx = x / HX, nz = z / HZ;
+        const puff = (1 - nx ** 4) * (1 - nz ** 4);
+        let yy = y * (0.3 + 0.7 * puff);
+        if (y > 0) yy -= 0.022 * Math.exp(-(x * x + z * z) / 0.004); // centre tuft
+        p.setXYZ(i, x * (1 - 0.04 * Math.abs(y) / 0.06), yy, z * (1 - 0.04 * Math.abs(y) / 0.06));
+        uv.push(x / 0.4 + 0.5, z / 0.4 + 0.5 + (y > 0 ? 0 : 0.5));
+      }
+      pillow.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      pillow.computeVertexNormals();
+      const pad = new THREE.Mesh(pillow, velvet);
+      pad.position.y = 0.355;
+      // gold piping round the seam, a button, tassels at the corners
+      const rim: THREE.Vector3[] = [];
+      for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+        rim.push(new THREE.Vector3(Math.sign(c) * Math.abs(c) ** 0.25 * HX * 0.985, 0.355, Math.sign(sn) * Math.abs(sn) ** 0.25 * HZ * 0.985));
+      }
+      const piping = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 160, 0.008, 6, true), brass);
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), brass);
+      button.position.set(0, 0.392, 0);
+      const stand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.16, 0], [0.17, 0.03], [0.07, 0.08], [0.05, 0.22], [0.09, 0.27], [0.13, 0.29], [0, 0.29]].map(([x, y]) => new THREE.Vector2(x, y)), 18), M.tinted('oak', 0x8a5a3a, 'olli-stand'));
+      cushion.add(stand, pad, piping, button);
+      for (const [x, z] of [[-HX, -HZ], [HX, -HZ], [-HX, HZ], [HX, HZ]]) {
+        const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.08, 10), brass);
+        tassel.position.set(x * 1.02, 0.3, z * 1.02);
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), brass);
+        knot.position.set(x * 1.02, 0.345, z * 1.02);
+        cushion.add(tassel, knot);
+      }
+      // the wand: a turned handle with collars, tapering shaft, a faint warm glint at the tip
+      const wand = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.0115, 0], [0.013, 0.012], [0.0135, 0.034], [0.0098, 0.045], [0.012, 0.058], [0.0112, 0.095], [0.0082, 0.105], [0.0078, 0.113], [0.0054, 0.36], [0.0022, 0.372], [0, 0.372]].map(([r, y]) => new THREE.Vector2(r, y)), 12).rotateZ(-Math.PI / 2), M.tinted('oak', 0x5a3a26, 'wand'));
+      wand.position.set(-0.17, 0.42, -0.05);
+      wand.rotation.set(0, 0.3, 0.035);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glow(0xffd88a, 2.5));
+      glint.position.set(0.372, 0, 0);
+      wand.add(glint);
+      cushion.add(wand);
     }
-    const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.011, 0.36, 8).rotateZ(Math.PI / 2), M.tinted('oak', 0x3a2a20, 'wand'));
-    wand.position.set(0.02, 0.455, 0.02);
-    wand.rotation.y = 0.35;
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.1, 8).rotateZ(Math.PI / 2), M.tinted('oak', 0x22160f, 'wand-handle'));
-    handle.position.set(-0.13, 0.455, -0.045);
-    handle.rotation.y = 0.35;
-    cushion.add(wand, handle);
     cushion.position.set(0, 0, bay.bay.displaySize.depth * 0.35);
     cushion.traverse((o) => { o.castShadow = true; });
     bay.anchor.add(cushion);
 
+    // A little bracket lantern by the door, so the step is warmly lit.
+    {
+      const lb = new GeometryBucket();
+      const lx = w / 2 - 0.14, ly = 2.62, lz = 0.36;
+      const scroll = new THREE.CatmullRomCurve3([new THREE.Vector3(lx, ly + 0.3, 0.1), new THREE.Vector3(lx, ly + 0.36, 0.22), new THREE.Vector3(lx, ly + 0.3, lz), new THREE.Vector3(lx, ly + 0.2, lz)]);
+      lb.add(M.get('iron'), new THREE.TubeGeometry(scroll, 24, 0.012, 6, false));
+      lb.add(M.get('iron'), new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(lx, ly - 0.05, 0.1), new THREE.Vector3(lx, ly + 0.12, 0.2), new THREE.Vector3(lx, ly + 0.3, 0.22)]), 16, 0.009, 6, false));
+      lb.box(navy, 0.1, 0.16, 0.04, 0.01, { x: lx, y: ly + 0.1, z: 0.12 });
+      lb.add(brass, new THREE.ConeGeometry(0.1, 0.1, 6), new THREE.Matrix4().makeTranslation(lx, ly + 0.15, lz));
+      lb.add(brass, new THREE.CylinderGeometry(0.075, 0.06, 0.03, 6), new THREE.Matrix4().makeTranslation(lx, ly - 0.15, lz));
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; lb.add(brass, new THREE.BoxGeometry(0.01, 0.26, 0.01), new THREE.Matrix4().makeTranslation(lx + Math.cos(a) * 0.072, ly - 0.01, lz + Math.sin(a) * 0.072)); }
+      lb.add(M.glow(0xffb458, 1.4), new THREE.CylinderGeometry(0.068, 0.056, 0.25, 6, 1, true), new THREE.Matrix4().makeTranslation(lx, ly - 0.01, lz));
+      lb.add(M.glow(0xfff0c8, 5), new THREE.SphereGeometry(0.02, 8, 6).scale(1, 1.6, 1), new THREE.Matrix4().makeTranslation(lx, ly - 0.03, lz));
+      ground.add(lb.build('olli-door-lantern'));
+    }
+
     // Behind: hundreds of dusty wand boxes on floor-to-ceiling shelves and in precarious towers.
-    const animators = dressWindow(kit, bay, 'wands', rng, { noFront: true, glow: 0xd8964a });
+    const animators = dressWindow(kit, bay, 'wands', rng, { noFront: true, glow: 0xffb060 });
 
     sagStorey(house.storeys[1], w, 3.05, 0.13);
 

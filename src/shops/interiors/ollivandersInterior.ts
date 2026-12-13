@@ -739,6 +739,12 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTexture(), color: 0xffd8a0, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    // fade out as the camera walks into the beam (a flat sheet up close reads as haze, not light)
+    shaftMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShaftZ;').replace('#include <project_vertex>', '#include <project_vertex>\n  vShaftZ = -mvPosition.z;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShaftZ;').replace('#include <opaque_fragment>', 'diffuseColor.a *= smoothstep(0.5, 2.2, vShaftZ);\n#include <opaque_fragment>');
+    };
+    shaftMat.customProgramCacheKey = () => 'olli-shaft';
     const shaft = new THREE.Mesh(g, shaftMat);
     shaft.name = 'light-shaft';
     shaft.renderOrder = 2;
@@ -1246,7 +1252,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     const wandMat = box.wand.material as THREE.MeshStandardMaterial;
     let wi = 0;
     wandMat.color.setHex(WAND_WOOD[0]);
-    let t0 = -100, outcome = 0, flicker = 0;
+    let t0 = -100, outcome = 0, flicker = 0, tries = 0;
     const tryRng = rng.fork('try-a-wand');
     tickers.push((dt) => {
       const k = now - t0;
@@ -1266,7 +1272,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
         fxLast = fx;
         if (now - t0 < 4.2) return;
         t0 = now;
-        outcome = tryRng.chance(0.5) ? 1 : -1;
+        outcome = tries++ === 0 || tryRng.chance(0.5) ? 1 : -1; // the first customer of the day is always lucky
         const tipW = () => toWorld(box.wand.localToWorld(V3(0, 0, 0.34)).applyMatrix4(new THREE.Matrix4().copy(group.matrixWorld).invert()));
         fx.sound('swish', toWorld(V3(bx, ctTop + 0.2, bz)));
         setTimeout(() => {
