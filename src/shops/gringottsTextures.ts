@@ -206,10 +206,15 @@ export function rockMaps(): { map: THREE.Texture; normalMap: THREE.Texture } {
   const normal = heightToNormal(h, S, 0.05);
   const [ac, ag] = canvas(S, S);
   const img = ag.createImageData(S, S);
+  const H = (x: number, y: number) => h[(((S - 1 - y) % S + S) % S) * S + ((x % S) + S) % S];
+  const grain = rng.fork('grain');
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const v = h[(S - 1 - y) * S + x], i = (y * S + x) * 4;
-    const warm = 0.5 + 0.5 * Math.sin(x * 0.02 + y * 0.013);
-    img.data[i] = (70 + 80 * v + 18 * warm); img.data[i + 1] = (52 + 62 * v + 8 * warm); img.data[i + 2] = (40 + 44 * v); img.data[i + 3] = 255;
+    const v = H(x, y), i = (y * S + x) * 4;
+    // crevices: steep height steps between facets read as dark cracks
+    const edge = Math.min(1, (Math.abs(H(x + 1, y) - H(x - 1, y)) + Math.abs(H(x, y + 1) - H(x, y - 1))) * 4);
+    const warm = 0.5 + 0.5 * Math.sin(((x / S) * 2 + y / S) * Math.PI * 2);
+    const k = (1 - 0.55 * edge) * (0.94 + 0.12 * grain.next());
+    img.data[i] = (62 + 70 * v + 16 * warm) * k; img.data[i + 1] = (50 + 56 * v + 8 * warm) * k; img.data[i + 2] = (42 + 44 * v) * k; img.data[i + 3] = 255;
   }
   ag.putImageData(img, 0, 0);
   const n = new THREE.DataTexture(normal, S, S);

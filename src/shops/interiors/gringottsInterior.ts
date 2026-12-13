@@ -232,7 +232,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
   const marbleLib = carraraMarble(kit);
   const marble = warm(marbleLib, 'marble', 0xffe0b0, 0.1);         // columns, trims, props
   const shell = warm(marbleLib, 'shell', 0xffd9a8, 0.12);          // walls & ceiling (these alone cast shadows)
-  const jade = warm(M.memo('gi-jade-base', () => { const m = marbleLib.clone(); m.color.set(0x3f9a74); return m; }) as THREE.MeshStandardMaterial, 'jade', 0x2a7a58, 0.12);
+  const jade = warm(M.memo('gi-jade-base', () => { const m = marbleLib.clone(); m.color.set(0x2f8062); return m; }) as THREE.MeshStandardMaterial, 'jade', 0x2a7a58, 0.12);
   const gilt = M.memo('gi-gilt', () => new THREE.MeshStandardMaterial({ name: 'gi-gilt', color: 0xe8b84e, metalness: 1, roughness: 0.26, emissive: 0x7a5414, emissiveIntensity: 0.45 })) as THREE.MeshStandardMaterial;
   const gold = M.memo('gi-gold', () => new THREE.MeshStandardMaterial({ name: 'gi-gold', color: 0xffc840, metalness: 1, roughness: 0.2, emissive: 0x8a5a00, emissiveIntensity: 0.7 })) as THREE.MeshStandardMaterial;
   const brass = warm(M.get('brass'), 'brass', 0x6a4a18, 0.25);
@@ -392,7 +392,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
         inst.put('globe', sx * (VX - 0.32), FY + 3.17, z, { x: 0.2, y: 0.24, z: 0.2 });
       }
     }
-    lights.push({ position: V3(0, FY + 5.2, (VZ0 + VZ1) / 2), color: C(0xffd29a), distance: 7, decay: 1.6, intensity: () => 9 * vestOn });
+    lights.push({ position: V3(0, FY + 5.2, (VZ0 + VZ1) / 2), color: C(0xffd29a), distance: 8, decay: 1.0, intensity: () => 3.6 * vestOn });
     // blockers: the bronze leaves when open lie along the reveal
     blockers.push({ x0: -VX, x1: -1.3, z0: VZ1 + 0.4, z1: VZ0 }, { x0: 1.3, x1: VX, z0: VZ1 + 0.4, z1: VZ0 });
   }
@@ -745,7 +745,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
       inst.put('gem', 1.4 + rng.range(-0.12, 0.12), FY + 1.39 + rng.range(0, 0.03), DESK_Z + 0.24 + rng.range(-0.07, 0.07), { x: s, y: s * 1.2, z: s }, rng.pick([0xe0103a, 0x10c060, 0x2050ff, 0xa040e0, 0xffc020]), [rng.range(0, 3), rng.range(0, 3), 0]);
     }
     blockers.push({ x0: -DX - 0.3, x1: DX + 0.3, z0: HZ1, z1: DESK_Z + 1.02 });
-    lights.push({ position: V3(0, FY + 3.4, DESK_Z + 0.6), color: C(0xffd08a), distance: 7, decay: 1.6, intensity: () => 7 * hallOn });
+    lights.push({ position: V3(0, FY + 3.4, DESK_Z + 0.6), color: C(0xffd08a), distance: 6, decay: 1.0, intensity: () => 2.4 * hallOn });
   }
 
   // ---- Chandeliers --------------------------------------------------------------------
@@ -781,7 +781,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
       inst.put('crystal', Math.cos(a) * r, cyBody - 0.35 - (i % 3) * 0.1, z + Math.sin(a) * r, { x: 0.05, y: 0.22, z: 0.05 }, 0xffffff, [0, a, 0]);
     }
     inst.put('bead', 0, cyBody - 0.9, z, { x: 0.16, y: 0.16, z: 0.16 });
-    lights.push({ position: V3(0, cyBody + 0.2, z), color: C(0xffcf8a), distance: 10, decay: 1.5, intensity: () => (13 + 30 * chandLights[ci]) * hallOn });
+    lights.push({ position: V3(0, cyBody + 0.2, z), color: C(0xffcf8a), distance: 11, decay: 1.0, intensity: () => (4.6 + 9 * chandLights[ci]) * hallOn });
     // invisible hit volume for the wand
     const p = proxy(hall, new THREE.CylinderGeometry(1.3, 0.6, 1.6, 12), new THREE.Matrix4().makeTranslation(0, cyBody + 0.3, z));
     interactables.push({
@@ -989,7 +989,8 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
     const rampDir = V3(0, -PIT, CZ1 - RAMP_Z).normalize();
     cb.add(rock, rockFace(V3(CX0, FY - 0.06, RAMP_Z), V3(1, 0, 0), rampDir, V3(0, 1, 0).sub(rampDir.clone().multiplyScalar(rampDir.y)).normalize(), CX1 - CX0, rampLen + 0.3, 0.12));
     // a dressed-stone kerb along the landing edge, and an iron railing with a chained gap for the rails
-    cb.box(marble, CX1 - CX0 - 0.2, 0.12, 0.3, 0.02, { x: (CX0 + CX1) / 2, y: FY + 0.0, z: RAMP_Z + 0.1 }, undefined, WS);
+    const dressed = warm(M.get('sandstone'), 'dressed', 0x3a2412, 0.15);
+    cb.box(dressed, CX1 - CX0 - 0.2, 0.12, 0.3, 0.02, { x: (CX0 + CX1) / 2, y: FY + 0.0, z: RAMP_Z + 0.1 }, undefined, WS);
     for (let x = CX0 + 0.25; x < CX1 - 0.1; x += 0.6) {
       if (Math.abs(x - TRACK_X) < 0.55) continue;
       cb.add(iron, new THREE.CylinderGeometry(0.025, 0.03, 1.0, 8), new THREE.Matrix4().makeTranslation(x, FY + 0.56, RAMP_Z + 0.12));
@@ -1043,8 +1044,8 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
       const mouth = new THREE.Shape();
       mouth.moveTo(-1.45, 0); mouth.lineTo(1.45, 0); mouth.lineTo(1.45, 1.0); mouth.absarc(0, 1.0, 1.45, 0, Math.PI, false); mouth.lineTo(-1.45, 0);
       mouth.holes.push(new THREE.Path().moveTo(-1.15, 0).lineTo(-1.15, 1.0).absarc(0, 1.0, 1.15, Math.PI, 0, true).lineTo(1.15, 0).lineTo(-1.15, 0));
-      cb.add(marble, new THREE.ExtrudeGeometry(mouth, { depth: 0.25, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1, curveSegments: 14 }), new THREE.Matrix4().makeTranslation(TRACK_X, FY - PIT - 0.4, CZ1 + 0.05));
-      cb.box(marble, 0.36, 0.5, 0.35, 0.03, { x: TRACK_X, y: FY - PIT + 2.55, z: CZ1 + 0.2 }, undefined, WS);
+      cb.add(dressed, new THREE.ExtrudeGeometry(mouth, { depth: 0.25, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1, curveSegments: 14 }), new THREE.Matrix4().makeTranslation(TRACK_X, FY - PIT - 0.4, CZ1 + 0.05));
+      cb.box(dressed, 0.36, 0.5, 0.35, 0.03, { x: TRACK_X, y: FY - PIT + 2.55, z: CZ1 + 0.2 }, undefined, WS);
       // signal lamps along the descent, dwindling into the dark
       for (let i = 0; i < 6; i++) {
         const t = 0.15 + i * 0.15, q = path.getPointAt(Math.min(0.98, t));
@@ -1062,8 +1063,8 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
     lantern(CX1 - 0.45, FY + 2.3, -25.2, 1);
     lantern(CX1 - 0.45, FY + 2.3, RAMP_Z - 1.4, 1);
     lantern(CX0 + 0.5, FY + 2.6, RAMP_Z - 0.6, -1);
-    lights.push({ position: V3(CX1 - 0.7, FY + 2.3, -25.4), color: C(0xffb060), distance: 7, decay: 1.5, intensity: () => (7 + 0.8 * Math.sin(now * 9) + 0.5 * Math.sin(now * 23)) * caveOn });
-    lights.push({ position: V3(4.0, FY + 1.2, RAMP_Z - 2.2), color: C(0xff9a50), distance: 7, decay: 1.4, intensity: () => (6 + 0.6 * Math.sin(now * 7 + 1)) * caveOn });
+    lights.push({ position: V3(CX1 - 0.7, FY + 2.3, -25.4), color: C(0xffb060), distance: 7, decay: 1.0, intensity: () => (3 + 0.35 * Math.sin(now * 9) + 0.2 * Math.sin(now * 23)) * caveOn });
+    lights.push({ position: V3(4.0, FY + 1.2, RAMP_Z - 2.2), color: C(0xff9a50), distance: 7, decay: 1.0, intensity: () => (2.6 + 0.3 * Math.sin(now * 7 + 1)) * caveOn });
     // the hall-side reveal of the doorway: rock lintel shadow gap closed with a jade soffit
     cb.box(jade, 2.0, 0.08, 0.45, 0.01, { x: DOOR_X, y: FY + 3.3 + 0.02, z: HZ1 - 0.2 }, undefined, WS);
     // mist rising out of the pit
@@ -1198,7 +1199,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
     vb2.add(gold, new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.6, 0.4, 0.6), new THREE.Matrix4().makeTranslation(-0.8, -1.4, -1.3));
     vg.add(vb2.build('vault-room'));
     const glow = { k: 0 };
-    lights.push({ position: VAULT.clone().add(V3(0.6, 0, 0)), color: C(0xffc040), distance: 6, decay: 1.5, intensity: () => 9 * glow.k * caveOn });
+    lights.push({ position: VAULT.clone().add(V3(0.6, 0, 0)), color: C(0xffc040), distance: 6, decay: 1.0, intensity: () => 4 * glow.k * caveOn });
     // the gold pile that multiplies (inside the vault)
     const MAXC = 420;
     const coins = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 0.01, 14), gold, MAXC);
