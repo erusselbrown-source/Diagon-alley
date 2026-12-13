@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import type { ShopInterior } from './interior';
+import { clearInteriorVolumes } from './interiorClip';
 import { SeededRandom } from '../core/random';
 import { mergeByCell, type Animator, type Kit } from '../architecture/kit';
 import type { Side, StoopSite, StreetLayout } from '../architecture/street';
@@ -98,6 +99,8 @@ export function buildShops(kit: Kit, layout: StreetLayout, placements: Placement
   // Batch static geometry street-wide (per material × 48 m cell). The merged
   // meshes live in world space, so they sit in a separate identity group.
   const batched = mergeByCell(group, 48, 'shops-batched');
+  // Concave stretches: a neighbour's party wall can angle into a walk-in room — cut it out.
+  clearInteriorVolumes(batched, interiors);
   const root = new THREE.Group();
   root.name = 'shops';
   group.name = 'shops-dynamic';

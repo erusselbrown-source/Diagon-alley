@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildBayWindow, buildHangingSign, buildTownhouse, mergeStatic, normalizeForMerge, planShopfront } from '../architecture/kit';
 import { bookTower } from '../props/displays';
 import { dressWindow } from '../props/dioramas';
+import { buildFlourishBlottsInterior } from './interiors/flourishBlottsInterior';
 import type { ShopModule } from './index';
 
 export const FLOURISH_BLOTTS: ShopModule = {
@@ -26,7 +27,7 @@ export const FLOURISH_BLOTTS: ShopModule = {
     const bayW = 2.45;
     const sf = planShopfront(kit, w, {
       height: 3.95,
-      items: [{ kind: 'bay', width: bayW, projection: 0.62, panes: [2, 5], facets: 7 }, { kind: 'door', width: 1.1, fanlight: true }, { kind: 'bay', width: bayW, projection: 0.62, panes: [2, 5], facets: 7 }],
+      items: [{ kind: 'bay', width: bayW, projection: 0.62, panes: [2, 5], facets: 7 }, { kind: 'door', width: 1.1, fanlight: true, openable: true }, { kind: 'bay', width: bayW, projection: 0.62, panes: [2, 5], facets: 7 }],
       name: 'Flourish and Blotts', sub: 'Booksellers & Purveyors of Rare Volumes', letterStyle: 'gold', fasciaColor: '#3d0b10',
       paint: burgundy, floor, wear: 0.2, interiorGlow: 0xffb468, interior: 'oak', fasciaHeight: 0.6,
     });
@@ -87,7 +88,11 @@ export const FLOURISH_BLOTTS: ShopModule = {
     sign.group.position.set(-w / 2 + 0.45, 1.35, 0.02);
     house.storeys[1].add(sign.group);
 
+    // ---- Walk-in bookshop behind the double doors ----------------------------------
+    const interior = buildFlourishBlottsInterior(kit, kit.useRng('flourish-blotts-interior'), built.doors[0]?.leaves ?? []);
+    house.group.add(interior.group);
+
     mergeStatic(house.group, 'flourish-blotts-static');
-    return { group: house.group, doors: built.doors, animators: [sign, ...animators] };
+    return { group: house.group, doors: built.doors, animators: [sign, ...animators], interior };
   },
 };
