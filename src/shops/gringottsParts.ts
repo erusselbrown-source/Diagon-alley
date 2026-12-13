@@ -190,7 +190,7 @@ export function reliefMaterial(kit: Kit, tone: ReliefTone, aspect: number): THRE
       const patina = Math.min(1, Math.max(0, (0.45 - v) * 3));
       let r: number, gg: number, b: number;
       if (silver) { r = 0.55 + 0.35 * polish - 0.25 * patina; gg = 0.56 + 0.34 * polish - 0.25 * patina; b = 0.58 + 0.32 * polish - 0.22 * patina; }
-      else { r = 0.42 + 0.38 * polish - 0.18 * patina; gg = 0.26 + 0.24 * polish - 0.04 * patina; b = 0.14 + 0.12 * polish + 0.04 * patina; }
+      else { r = 0.58 + 0.36 * polish - 0.2 * patina; gg = 0.38 + 0.26 * polish - 0.06 * patina; b = 0.2 + 0.14 * polish + 0.04 * patina; }
       albedo.set([r * 255, gg * 255, b * 255, 255], i * 4);
       orm.set([255 * (0.55 + 0.45 * v), 255 * ((silver ? 0.45 : 0.55) - 0.35 * polish + 0.2 * patina), 255 * (1 - 0.35 * patina), 255], i * 4);
     }

@@ -144,8 +144,8 @@ export function plaqueTexture(title: string, lines: string[]): THREE.CanvasTextu
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const engrave = (text: string, y: number, font: string) => {
     g.font = font;
-    g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillText(text, W / 2 + 2, y + 2);
-    g.fillStyle = '#23262c'; g.fillText(text, W / 2, y);
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillText(text, W / 2 + 2, y + 2, W - 170);
+    g.fillStyle = '#23262c'; g.fillText(text, W / 2, y, W - 170);
   };
   engrave(title, 150, `700 64px 'Trajan Pro', 'Cinzel', Georgia, 'Times New Roman', serif`);
   g.strokeStyle = '#3a3e46'; g.lineWidth = 3;

@@ -353,15 +353,15 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
     vb.box(steel, IDW * 2, 0.03, 0.56, 0.01, { x: 0, y: FY + 0.015, z: -IW + 0.25 });
 
     // Engraved plaques (original verse) on the side walls, framed in jade and gilt.
-    const verse = plaqueTexture('TAKE HEED, VISITOR', [
-      'Weigh well your purpose at this door,',
-      'for every coin is counted here.',
-      'What honest hands entrust to us',
-      'the mountain keeps from year to year.',
-      'But, thief, take note: the dark below',
-      'is neither empty nor asleep,',
-      'and those who dig for others’ gold',
-      'will find the vaults run very deep.',
+    const verse = plaqueTexture('WELCOME, GOOD CUSTOMER', [
+      'Our scales are true, our ledgers neat,',
+      'our quills are sharp, our counters bright;',
+      'your gold sleeps sound a mile below',
+      'the cobbles, snug and out of sight.',
+      'But mind: each coin recalls its owner,',
+      'and every lock has long remembering.',
+      'So bank with us in honest cheer,',
+      'and leave with all you came to bring.',
     ]);
     const hours = plaqueTexture('NOTICE TO CUSTOMERS', [
       'Doors open at the first bell',
@@ -1303,8 +1303,8 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
           p.y += mod(uTime * 0.08 + aSeed, 6.0) - 3.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = uScale * 0.018 / -mv.z;
-          vA = 0.5 + 0.5 * sin(uTime * 1.7 + aSeed * 3.0);
+          gl_PointSize = min(uScale * 0.018 / max(-mv.z, 0.05), 18.0);
+          vA = (0.5 + 0.5 * sin(uTime * 1.7 + aSeed * 3.0)) * smoothstep(0.6, 2.0, -mv.z);
         }`,
       fragmentShader: /* glsl */ `
         varying float vA;
