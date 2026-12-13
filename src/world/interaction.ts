@@ -204,7 +204,7 @@ export function installExploration(d: ExplorationDeps): Exploration {
         overlay.toast(`A Golden Duck! (${ducksFound} of ${ducksTotal})`, 'rgba(255,198,64,0.9)');
       } else {
         audio.play('fanfare', at);
-        overlay.toast('All seven Golden Ducks! You’d make a fine prankster.', 'rgba(255,198,64,0.95)');
+        overlay.toast(`All ${ducksTotal} Golden Ducks! You’d make a fine prankster.`, 'rgba(255,198,64,0.95)');
         wand.burst(at.clone().add(new THREE.Vector3(0, 0.6, 0)), [new THREE.Color(0xffc640), new THREE.Color(0xff4fd0), new THREE.Color(0x7af0c0)], 220, 3.2);
         if (wheezesBox) wand.fireworks(new THREE.Vector3(0, 12.5, -2.5).applyMatrix4(wheezesBox.m), 10);
       }
