@@ -256,7 +256,7 @@ export function weatheredMarble(base: THREE.MeshStandardMaterial, groundY: numbe
  * library marble's 1 m world size, so it drops into the same UVs. Albedo
  * tops out around 0.75 linear so sunlit faces stay clear of clipping.
  */
-export function carraraMap(seed = 'gringotts-carrara'): THREE.DataTexture {
+export function carraraMap(seed = 'gringotts-carrara'): THREE.CanvasTexture {
   const S = 1024;
   const rng = new SeededRandom(seed);
   const tables = Array.from({ length: 6 }, () => { const t = new Float32Array(64 * 64); for (let i = 0; i < t.length; i++) t[i] = rng.next(); return t; });
@@ -305,11 +305,13 @@ export function carraraMap(seed = 'gringotts-carrara'): THREE.DataTexture {
       data[j] = r * 255; data[j + 1] = g * 255; data[j + 2] = b * 255; data[j + 3] = 255;
     }
   }
-  const t = new THREE.DataTexture(data as Uint8ClampedArray<ArrayBuffer>, S, S);
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  c.getContext('2d')!.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, S, S), 0, 0);
+  const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 8; t.needsUpdate = true;
+  t.flipY = false;
+  t.anisotropy = 8;
   return t;
 }
 
