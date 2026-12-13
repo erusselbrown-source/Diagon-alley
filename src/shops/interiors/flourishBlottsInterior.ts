@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeometryBucket, PROFILES, extrudeProfile, letteringMaterial, mergeStatic, normalizeForMerge, type Animator, type Kit } from '../../architecture/kit';
 import type { SeededRandom } from '../../core/random';
-import { signTexture, type Interactable, type InteractionFx, type LocalLight, type Rect, type ShopInterior } from '../interior';
+import { signTexture, type Interactable, type LocalLight, type Rect, type ShopInterior } from '../interior';
 
 // ---- Room frame ---------------------------------------------------------------
 const FL = 0.16, CY = 7.1, XW = 3.42, ZB = -8.0, ZP = -2.25, ZF = -0.3, VX = 0.86, VC = 3.0;
@@ -134,6 +134,9 @@ function bookAtlas(rng: SeededRandom): THREE.CanvasTexture {
     // page edges (cool-coded) with fine lines
     g.fillStyle = 'rgb(20,225,235)'; g.fillRect(x0, 0, CW, 51);
     for (let y = 2; y < 51; y += 3) { g.fillStyle = `rgba(20,${150 + rng.int(0, 40)},${160 + rng.int(0, 40)},0.6)`; g.fillRect(x0, y, CW, 1); }
+    // cover boards framing the page block (u runs across the book's thickness)
+    g.fillStyle = grey(0.62); g.fillRect(x0, 0, 11, 51); g.fillRect(x0 + CW - 11, 0, 11, 51);
+    g.fillStyle = grey(0.4); g.fillRect(x0 + 11, 0, 2, 51); g.fillRect(x0 + CW - 13, 0, 2, 51);
     // cover board: leather with a gold fillet
     g.fillStyle = grey(0.74); g.fillRect(x0, 51, CW, 51);
     g.strokeStyle = gold(0.8); g.lineWidth = 2; g.strokeRect(x0 + 8, 58, CW - 16, 37);
@@ -192,7 +195,7 @@ function bookAtlas(rng: SeededRandom): THREE.CanvasTexture {
 }
 
 /** Instanced leather-book material: atlas variant per instance, gold tooling, cream page edges. */
-function bookMaterial(atlas: THREE.Texture, glow = 0.1): THREE.MeshStandardMaterial {
+function bookMaterial(atlas: THREE.Texture, glow = 0.15): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.62, metalness: 0 });
   m.name = 'fb-books';
   m.onBeforeCompile = (sh) => {
@@ -209,7 +212,7 @@ function bookMaterial(atlas: THREE.Texture, glow = 0.1): THREE.MeshStandardMater
         #ifdef USE_COLOR
           bkBase *= vColor.rgb;
         #endif
-        diffuseColor.rgb = mix(mix(bkBase * bkL, vec3(0.95, 0.62, 0.16) * bkL, bkGold), vec3(0.93, 0.85, 0.66) * bkL, bkPage);`)
+        diffuseColor.rgb = mix(mix(bkBase * bkL, vec3(0.95, 0.62, 0.16) * bkL, bkGold), vec3(0.86, 0.74, 0.54) * bkL, bkPage);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.32, bkGold);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
@@ -448,14 +451,14 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
   const black = M.memo('fb-black', () => new THREE.MeshStandardMaterial({ color: 0x1a1210, roughness: 0.4 })) as THREE.MeshStandardMaterial;
 
   const atlas = bookAtlas(rng.fork('atlas'));
-  const bookMat = bookMaterial(atlas, 0.1);
+  const bookMat = bookMaterial(atlas, 0.15);
   const bookGeo = bookGeometry();
   batch.define('book', bookGeo, bookMat);
   batch.define('scroll', mergeGeometries([
     normalizeForMerge(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 12).rotateX(Math.PI / 2)),
     normalizeForMerge(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 6).rotateX(Math.PI / 2)),
     normalizeForMerge(new THREE.TorusGeometry(0.031, 0.006, 5, 14).translate(0, 0, 0.04)),
-  ])!, M.memo('fb-scroll', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, emissive: 0x30200c, emissiveIntensity: 0.4 })));
+  ])!, M.memo('fb-scroll', () => new THREE.MeshStandardMaterial({ color: 0xe6cf9e, roughness: 0.8, emissive: 0x30200c, emissiveIntensity: 0.4 })));
   batch.define('baluster', mergeGeometries([
     normalizeForMerge(new THREE.CylinderGeometry(0.011, 0.011, 0.86, 6).translate(0, 0.43, 0)),
     normalizeForMerge(new THREE.TorusGeometry(0.05, 0.008, 5, 14).rotateY(Math.PI / 2).translate(0, 0.5, 0)),
@@ -494,13 +497,16 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     b.box(dark, XW - VX, CY - FL, 0.1, 0.01, { x: (XW + VX) / 2, y: (FL + CY) / 2, z: pz });
     b.box(dark, VX * 2, CY - VC, 0.1, 0.01, { x: 0, y: (VC + CY) / 2, z: pz });
     const vl = ZF - (ZP + 0.1);
+    // the vestibule panelling glows faintly warm so it never reads as a black slot when the pool is busy
+    const vest = M.memo('fb-vestibule', () => { const m = dark.clone(); m.emissive.set(0x3a1a0a); m.emissiveIntensity = 1; m.name = 'fb-vestibule'; return m; }) as THREE.MeshStandardMaterial;
+    const vestGloss = M.memo('fb-vestibule-gloss', () => { const m = vest.clone(); m.roughness = 0.3; m.name = 'fb-vestibule-gloss'; return m; }) as THREE.MeshStandardMaterial;
     for (const sx of [-1, 1]) {
-      b.box(dark, 0.08, VC - FL, ZF - ZP, 0.01, { x: sx * (VX + 0.04), y: (FL + VC) / 2, z: (ZF + ZP) / 2 });
+      b.box(vest, 0.08, VC - FL, ZF - ZP, 0.01, { x: sx * (VX + 0.04), y: (FL + VC) / 2, z: (ZF + ZP) / 2 });
       // raised panels on the vestibule walls
       for (let k = 0; k < 2; k++) {
         const zc = ZP + 0.1 + vl * (k + 0.5) / 2;
-        b.box(darkGloss, 0.02, 0.9, vl / 2 - 0.16, 0.008, { x: sx * VX - sx * 0.01, y: FL + 0.6, z: zc });
-        b.box(darkGloss, 0.02, 1.3, vl / 2 - 0.16, 0.008, { x: sx * VX - sx * 0.01, y: FL + 1.95, z: zc });
+        b.box(vestGloss, 0.02, 0.9, vl / 2 - 0.16, 0.008, { x: sx * VX - sx * 0.01, y: FL + 0.6, z: zc });
+        b.box(vestGloss, 0.02, 1.3, vl / 2 - 0.16, 0.008, { x: sx * VX - sx * 0.01, y: FL + 1.95, z: zc });
       }
       b.box(brass, 0.02, 0.03, vl, 0.004, { x: sx * VX - sx * 0.012, y: FL + 1.15, z: (ZF + ZP + 0.1) / 2 });
     }
@@ -837,7 +843,7 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     }
     cb.add(twine, new THREE.TorusGeometry(0.03, 0.006, 6, 12).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(1.5, py + 0.006, -3.85));
     staticG.add(cb.build('counter'));
-    lights.push({ position: V3(1.45, counterTop + 0.4, -3.15), color: C(0xffc070), distance: 3.6, decay: 1.5, intensity: () => 2.4 });
+    lights.push({ position: V3(1.45, counterTop + 0.4, -3.15), color: C(0xffc070), distance: 3.6, decay: 1.5, intensity: () => 3.24 });
     blockers.push({ x0: KX0 - 0.15, x1: KX1 + 0.08, z0: KZ1 - 0.08, z1: KZ0 + 0.08 });
   }
 
@@ -921,7 +927,7 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
       batch.add('book', m.premultiply(pm), BIND[3]);
     }
     blockers.push({ x0: -3.0, x1: -1.82, z0: -3.62, z1: -2.65 });
-    lights.push({ position: V3(-2.02, FL + 0.95, -3.4), color: C(0xffb868), distance: 3.2, decay: 1.5, intensity: () => 2.2 });
+    lights.push({ position: V3(-2.02, FL + 0.95, -3.4), color: C(0xffb868), distance: 3.2, decay: 1.5, intensity: () => 2.97 });
   }
 
   // ---- Floor towers of books (precarious) ------------------------------------------------------
@@ -933,7 +939,7 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
       const t = rng.range(0.04, 0.085), w = big * rng.range(0.78, 1.0), d = big * rng.range(0.6, 0.78);
       ox += tilt * t * 2 + rng.range(-0.008, 0.008);
       oz += rng.range(-0.006, 0.006);
-      yaw += rng.range(-0.3, 0.3);
+      yaw += rng.range(-0.3, 0.3) + (rng.chance(0.45) ? Math.PI : 0) + (rng.chance(0.25) ? Math.PI / 2 : 0);
       tilt = THREE.MathUtils.clamp(tilt + rng.range(-0.01, 0.02) * lean, -0.06, 0.06);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt * 0.4, 0, Math.PI / 2)));
       batch.add('book', new THREE.Matrix4().compose(V3(x + ox, y + t / 2, z + oz), q, V3(t, w, d)), rng.pick(BIND).clone().multiplyScalar(rng.range(0.8, 1.2)));
@@ -968,13 +974,15 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     lantern(2.6, 5.95, -5.4, CY);
     lantern(-2.45, 2.62, -4.65, GB, 0.8);
     lantern(-2.1, 2.62, -7.25, GB, 0.8);
+    lantern(0, 2.62, (ZF + ZP) / 2, VC, 0.7); // vestibule
     lights.push(
-      { position: V3(-1.4, 4.0, -2.95), color: C(0xffbe70), distance: 4.6, decay: 1.4, intensity: () => 3.2 },
-      { position: V3(1.4, 4.0, -2.95), color: C(0xffbe70), distance: 4.6, decay: 1.4, intensity: () => 3.2 },
-      { position: V3(-2.4, 5.9, -4.6), color: C(0xffc078), distance: 4.5, decay: 1.4, intensity: () => 3.4 },
-      { position: V3(2.4, 5.9, -5.4), color: C(0xffc078), distance: 4.5, decay: 1.4, intensity: () => 3.4 },
-      { position: V3(-2.3, 2.55, -4.65), color: C(0xffb060), distance: 3.4, decay: 1.4, intensity: () => 2.8 },
-      { position: V3(-2.1, 2.55, -7.1), color: C(0xffb868), distance: 3.4, decay: 1.4, intensity: () => 2.6 },
+      { position: V3(0, 2.55, (ZF + ZP) / 2), color: C(0xffc078), distance: 3.2, decay: 1.4, intensity: () => 2.6 },
+      { position: V3(-1.4, 4.0, -2.95), color: C(0xffbe70), distance: 4.6, decay: 1.4, intensity: () => 4.32 },
+      { position: V3(1.4, 4.0, -2.95), color: C(0xffbe70), distance: 4.6, decay: 1.4, intensity: () => 4.32 },
+      { position: V3(-2.4, 5.9, -4.6), color: C(0xffc078), distance: 4.5, decay: 1.4, intensity: () => 4.59 },
+      { position: V3(2.4, 5.9, -5.4), color: C(0xffc078), distance: 4.5, decay: 1.4, intensity: () => 4.59 },
+      { position: V3(-2.3, 2.5, -4.65), color: C(0xffb868), distance: 3.8, decay: 1.3, intensity: () => 5.2 },
+      { position: V3(-2.1, 2.55, -7.1), color: C(0xffb868), distance: 3.4, decay: 1.4, intensity: () => 3.51 },
     );
     // chandelier: iron ring of candles on a chain
     const cy = 4.35;
@@ -993,7 +1001,7 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     // chain of links up to the beam
     for (let y = cy + 0.44; y < CY - 0.12; y += 0.085) lb.add(iron, new THREE.TorusGeometry(0.028, 0.008, 5, 10).rotateY((Math.round((y - cy) / 0.085) % 2) * Math.PI / 2), new THREE.Matrix4().makeTranslation(CC.x, y, CC.y));
     staticG.add(lb.build('lanterns'));
-    lights.push({ position: V3(CC.x, cy + 0.1, CC.y), color: C(0xffc078), distance: 6.4, decay: 1.2, intensity: () => 7 });
+    lights.push({ position: V3(CC.x, cy + 0.1, CC.y), color: C(0xffc078), distance: 6.4, decay: 1.2, intensity: () => 9.45 });
   }
 
   // ---- 1. The tidy shelf: books fly off and reshelve themselves --------------------------------
@@ -1134,14 +1142,14 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     })();
     const pagesGeo = new THREE.BoxGeometry(BW - 0.03, BP, BD - 0.06).translate(0, BP / 2, BD / 2 - 0.02);
     const eyesGeo = mergeGeometries([-1, 1].map((s) => normalizeForMerge(new THREE.SphereGeometry(0.021, 10, 8).translate(s * 0.06, BT + 0.03, 0.045))))!;
-    const furMat = new THREE.MeshStandardMaterial({ map: furTexture(rng.fork('fur')), roughness: 1, color: 0xffffff });
+    const furMat = new THREE.MeshStandardMaterial({ map: furTexture(rng.fork('fur')), roughness: 1, color: 0xffffff, emissive: 0x3a2412, emissiveIntensity: 0.7 });
     furMat.name = 'fb-fur';
     const imFur = new THREE.InstancedMesh(coverGeo, furMat, 0 + 10);
     const imTeeth = new THREE.InstancedMesh(teethGeo, M.memo('fb-teeth', () => new THREE.MeshStandardMaterial({ color: 0xfff4dc, roughness: 0.3 })), 10);
     const imPages = new THREE.InstancedMesh(pagesGeo, cream, 5);
     const imEyes = new THREE.InstancedMesh(eyesGeo, M.glow(0xffd020, 2.4), 5);
     for (const im of [imFur, imTeeth, imPages, imEyes]) { im.name = 'fb:monster'; im.frustumCulled = false; shake.add(im); }
-    const furCols = [0x8a5a2a, 0x5a6a3a, 0x9a6a8a, 0x6a4a3a, 0xa0703a].map(C);
+    const furCols = [0xd89040, 0x78b04c, 0xc070b0, 0xd06438, 0x48aaa4].map(C);
     const books = furCols.map((c, i) => ({
       c, ph: rng.range(0, 6.28), sp: rng.range(0.8, 1.4),
       home: V3(-w / 2 + 0.2 + (i % 3) * ((w - 0.4) / 2) * (i > 2 ? 0.8 : 1) + (i > 2 ? 0.1 : 0), 0, (i < 3 ? -0.3 : 0.3) + rng.range(-0.05, 0.05)),
@@ -1272,8 +1280,8 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     const top = dyn('tome', g);
     top.applyMatrix4(new THREE.Matrix4().makeTranslation(0, 0.02, -0.02).premultiply(slope));
     const PW = 0.25, PL = 0.34, CT = 0.02, PT = 0.035;
-    const pageL = new THREE.MeshStandardMaterial({ map: pageTexture(rng.fork('pageL'), false), roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.1 });
-    const pageR = new THREE.MeshStandardMaterial({ map: pageTexture(rng.fork('pageR'), true), roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.1 });
+    const pageL = new THREE.MeshStandardMaterial({ map: pageTexture(rng.fork('pageL'), false), roughness: 0.8, emissive: 0xffe4b0, emissiveIntensity: 0.1 });
+    const pageR = new THREE.MeshStandardMaterial({ map: pageTexture(rng.fork('pageR'), true), roughness: 0.8, emissive: 0xffe4b0, emissiveIntensity: 0.1 });
     pageL.emissiveMap = pageL.map; pageR.emissiveMap = pageR.map;
     const coverMat = M.tinted('leather', 0x2a6ac0, 'fb-tome');
     // right half (static): cover + page block + illuminated page
@@ -1301,14 +1309,12 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     bake(g, [top]);
     let t0 = -100;
     const HOLD = 12;
-    let fxRef: InteractionFx | null = null;
-    let lastMote = 0;
     tickers.push(() => {
       const k = now - t0;
       const open = k < 0 ? 0 : k < 0.9 ? smooth(k / 0.9) : k < HOLD ? 1 : k < HOLD + 1 ? 1 - smooth(k - HOLD) : 0;
       hinge.rotation.z = Math.PI * (1 - open);
       const glow = open;
-      pageL.emissiveIntensity = pageR.emissiveIntensity = 0.1 + 1.6 * glow * (0.85 + 0.15 * Math.sin(now * 5));
+      pageL.emissiveIntensity = pageR.emissiveIntensity = 0.1 + 0.6 * glow * (0.85 + 0.15 * Math.sin(now * 5));
       // turn a page every 1.6 s while open
       if (open > 0.99 && k > 1.2 && k < HOLD - 0.5) {
         leaf.visible = true;
@@ -1316,19 +1322,16 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
         leaf.rotation.z = Math.PI * smooth(Math.min(1, f));
         leafMesh.position.y = 0.0008 + 0.03 * Math.sin(Math.PI * Math.min(1, f));
       } else leaf.visible = false;
-      if (fxRef && open > 0.9 && now - lastMote > 0.7) {
-        lastMote = now;
-        fxRef.sparkle(toWorld(V3(CC.x, FL + 1.35, CC.y)), [C(0xffe7a0), C(0xa0d8ff)], 14, 0.6);
-      }
     });
-    lights.push({ position: V3(CC.x, FL + 1.55, CC.y + 0.15), color: C(0xffe2a0), distance: 3.8, decay: 1.5, intensity: () => { const k = now - t0; return k < 0 || k > HOLD + 1 ? 0.15 : 0.15 + 4.5 * (k < 0.9 ? k / 0.9 : k < HOLD ? 1 : 1 - (k - HOLD)); } });
+    lights.push({ position: V3(CC.x, FL + 2.3, CC.y + 0.5), color: C(0xffe2a0), distance: 4.2, decay: 1.5, intensity: () => { const k = now - t0; return k < 0 || k > HOLD + 1 ? 0.15 : 0.15 + 1.8 * (k < 0.9 ? k / 0.9 : k < HOLD ? 1 : 1 - (k - HOLD)); } });
     proxy(g, new THREE.CylinderGeometry(0.35, 0.3, 1.3, 10), 0, 0.65, 0);
     interactables.push({
       object: g, activate(fx) {
         if (now - t0 < HOLD + 1) return;
-        t0 = now; fxRef = fx;
+        t0 = now;
         fx.sound('chime', toWorld(V3(CC.x, FL + 1.3, CC.y)));
-        fx.sparkle(toWorld(V3(CC.x, FL + 1.3, CC.y)), [C(0xffe7a0), C(0xa0d8ff), C(0xffffff)], 80, 1.4);
+        // burst well above the white pages: sparkle() also flashes the wand's impact light there
+        fx.sparkle(toWorld(V3(CC.x, FL + 2.2, CC.y)), [C(0xffe7a0), C(0xa0d8ff), C(0xffd070)], 30, 0.9);
         fx.toast('The great tome falls open — its pages are glowing.', 'rgba(255,226,160,0.85)');
       },
     });
