@@ -54,7 +54,7 @@ function pinstripeTexture(): THREE.CanvasTexture {
 }
 
 /** Team poster: big crest, team name, an original slogan. */
-function posterTexture(team: [string, string, string, string], slogan: string): THREE.CanvasTexture {
+export function posterTexture(team: [string, string, string, string], slogan: string): THREE.CanvasTexture {
   const W = 320, H = 440;
   const [c, g] = canvas(W, H);
   const [name, a, b2, ink] = team;
@@ -159,7 +159,8 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
   const crimson = M.tinted('paint-oxblood', 0xffd0d0, 'qq-crimson');
   const honey = M.tinted('oak', 0xd8a878, 'qq-honey');
   const cream = M.get('paint-cream');
-  const floorMat = new THREE.MeshStandardMaterial({ map: parquetTexture('qq-floor'), roughness: 0.32, envMapIntensity: 1.3 });
+  const floorTex = parquetTexture('qq-floor');
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.42, envMapIntensity: 1.3, emissive: 0x5a3418, emissiveMap: floorTex, emissiveIntensity: 0.35 });
   floorMat.name = 'qq-floor';
   const wallMat = new THREE.MeshStandardMaterial({ map: pinstripeTexture(), roughness: 0.8, emissive: 0x1a3a20, emissiveIntensity: 0.25 });
   wallMat.name = 'qq-wall';
@@ -197,7 +198,7 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
   // ---- Shell ---------------------------------------------------------------------------------
   const floorGeo = tiledPlane(XW * 2, ZF - ZB, 2.4).rotateX(-Math.PI / 2);
   b.add(floorMat, floorGeo, new THREE.Matrix4().makeTranslation(0, FL, (ZF + ZB) / 2));
-  b.box(oak, XW * 2, 0.1, ZF - ZB, 0.01, { x: 0, y: FL - 0.05, z: (ZF + ZB) / 2 });
+  b.box(oak, XW * 2, 0.1, ZF - ZB, 0.01, { x: 0, y: FL - 0.052, z: (ZF + ZB) / 2 });
   b.add(ceilMat, tiledPlane(XW * 2, ZF - ZB, 2.0).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, CY, (ZF + ZB) / 2));
   b.box(oak, XW * 2, 0.08, ZF - ZB, 0.01, { x: 0, y: CY + 0.045, z: (ZF + ZB) / 2 });
   // ceiling beams (along z) + cross beams
@@ -500,8 +501,12 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
     const hero = new THREE.Group();
     holder.add(hero);
     const heroHandle = M.memo('qq-hero-handle', () => { const m = handleMat.clone(); m.name = 'qq-hero-handle'; m.color.setRGB(0.5, 0.22, 0.1); m.roughness = 0.12; m.emissive = new THREE.Color(0.6, 0.3, 0.12); m.emissiveMap = m.map; m.emissiveIntensity = 0.35; return m; });
-    hero.add(new THREE.Mesh(bp.handle, heroHandle), new THREE.Mesh(bp.tail, twigMat), new THREE.Mesh(bp.brass, gold));
-    hero.scale.setScalar(0.36);
+    // centre the broom (tail tip −1.145 … handle tip 1.3) so it spins clear of the 0.4 m dome
+    const heroInner = new THREE.Group();
+    heroInner.position.x = -0.0775;
+    heroInner.add(new THREE.Mesh(bp.handle, heroHandle), new THREE.Mesh(bp.tail, twigMat), new THREE.Mesh(bp.brass, gold));
+    hero.add(heroInner);
+    hero.scale.setScalar(0.3);
     hero.rotation.y = 0.5;
     const prox = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.5, 12).translate(0, 0.75, 0), new THREE.MeshBasicMaterial({ visible: false }));
     prox.position.set(SCX, FL + 0.84, SCZ);

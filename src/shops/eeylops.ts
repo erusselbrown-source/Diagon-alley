@@ -153,8 +153,9 @@ export const EEYLOPS: ShopModule = {
     for (let i = 2; i < ring.length - 2; i++) {
       if (!rng.chance(0.55)) continue;
       const p = ring[i];
-      I.put(rng.chance(0.4) ? 'eey:feather' : 'eey:dropping', g0, { x: bayX + p.x, y: sillY, z: p.y }, new THREE.Euler(0, rng.range(0, 6.28), 0),
-        rng.chance(0.4) ? { x: 0.9, y: 1, z: 0.9 } : { x: rng.range(0.01, 0.02), y: 0.005, z: rng.range(0.01, 0.018) }, new THREE.Color(rng.pick([0xf2ead8, 0xc89a5a, 0x9a6a40])));
+      const feather = rng.chance(0.4);
+      I.put(feather ? 'eey:feather' : 'eey:dropping', g0, { x: bayX + p.x, y: sillY, z: p.y }, new THREE.Euler(0, rng.range(0, 6.28), 0),
+        feather ? { x: 0.9, y: 1, z: 0.9 } : { x: rng.range(0.01, 0.02), y: 0.005, z: rng.range(0.01, 0.018) }, new THREE.Color(rng.pick([0xf2ead8, 0xc89a5a, 0x9a6a40])));
     }
     for (let i = 0; i < 6; i++) I.put('eey:dropping', g0, { x: sideX + rng.range(-0.38, 0.38), y: FLOOR + 0.5 - 0.07 + 0.003, z: rng.range(0.0, 0.12) }, null, { x: rng.range(0.008, 0.016), y: 0.004, z: rng.range(0.008, 0.014) });
     for (let i = 0; i < 9; i++) {

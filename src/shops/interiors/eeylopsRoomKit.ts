@@ -129,7 +129,7 @@ export function plasterTexture(seed: string, base = '#ecd5a8'): THREE.CanvasText
     const light = rng.chance(0.55);
     wrap(S, (dx, dy) => {
       const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
-      gr.addColorStop(0, light ? 'rgba(255,246,220,0.22)' : 'rgba(150,100,50,0.12)');
+      gr.addColorStop(0, light ? 'rgba(255,246,220,0.12)' : 'rgba(150,100,50,0.06)');
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
     });

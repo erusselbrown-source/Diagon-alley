@@ -88,7 +88,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
   floorMat.name = 'eey-floor';
   const ceilMat = new THREE.MeshStandardMaterial({ map: plankTexture('eey-ceiling', { n: 5, base: [120, 80, 48] }), roughness: 0.9, emissive: 0x3a2008, emissiveIntensity: 0.25 });
   ceilMat.name = 'eey-ceiling';
-  const plaster = new THREE.MeshStandardMaterial({ map: plasterTexture('eey-plaster', '#f0d49a'), roughness: 0.92, emissive: 0x4a2c10, emissiveIntensity: 0.18 });
+  const plaster = new THREE.MeshStandardMaterial({ map: plasterTexture('eey-plaster', '#f6dcaa'), roughness: 0.92, emissive: 0x4a2c10, emissiveIntensity: 0.18 });
   plaster.name = 'eey-plaster';
   const glassMat = M.memo('eey-glass', () => new THREE.MeshStandardMaterial({ color: 0xfff4e0, roughness: 0.05, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }));
   const flat = (hex: number, rough = 0.7) => M.memo(`eey-flat-${hex}-${rough}`, () => new THREE.MeshStandardMaterial({ color: hex, roughness: rough })) as THREE.MeshStandardMaterial;
@@ -105,7 +105,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
   const crate = crateGeometry(0.46, 0.5, 0.4);
   inst.define('crate', crate.wood, M.display('oak', 0.22));
   inst.define('crate-bars', crate.bars, M.display('iron', 0.1));
-  inst.define('jar', lathe([[0, 0], [0.42, 0], [0.5, 0.08], [0.5, 0.8], [0.4, 0.9], [0.4, 1], [0, 1]], 16), M.displayFrom('eey-jar', M.memo('eey-jar-base', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12 })), 0.7));
+  inst.define('jar', lathe([[0, 0], [0.42, 0], [0.5, 0.08], [0.5, 0.8], [0.4, 0.9], [0.4, 1], [0, 1]], 16), M.displayFrom('eey-jar', M.memo('eey-jar-base', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12 })), 0.28));
   inst.define('lid', new THREE.CylinderGeometry(0.5, 0.5, 1, 16), M.display('brass', 0.3));
   inst.define('tin', new THREE.CylinderGeometry(0.5, 0.5, 1, 14), M.display('paint-cream', 0.35));
   inst.define('box', new THREE.BoxGeometry(1, 1, 1), M.display('paint-cream', 0.3));
@@ -118,7 +118,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
   // ---- Shell ---------------------------------------------------------------------------------
   const floorGeo = tiledPlane(XW * 2, ZF - ZB, 1.2).rotateX(-Math.PI / 2);
   b.add(floorMat, floorGeo, new THREE.Matrix4().makeTranslation(0, FL, (ZF + ZB) / 2));
-  b.box(darkOak, XW * 2, 0.1, ZF - ZB, 0.01, { x: 0, y: FL - 0.05, z: (ZF + ZB) / 2 });
+  b.box(darkOak, XW * 2, 0.1, ZF - ZB, 0.01, { x: 0, y: FL - 0.052, z: (ZF + ZB) / 2 });
   const ceil = tiledPlane(XW * 2, ZF - ZB, 1.4).rotateX(Math.PI / 2);
   b.add(ceilMat, ceil, new THREE.Matrix4().makeTranslation(0, CY, (ZF + ZB) / 2));
   b.box(darkOak, XW * 2, 0.08, ZF - ZB, 0.01, { x: 0, y: CY + 0.045, z: (ZF + ZB) / 2 });
@@ -296,7 +296,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
         const r = rng.next();
         if (r < 0.45) {
           const s = rng.range(0.11, 0.15), p = at(sb, u + s * 0.55, y + 0.018, 0.15);
-          inst.put('jar', p.x, p.y, p.z, { x: s, y: s * 1.7, z: s }, P([0xfff0d0, 0xe8ffe0, 0xffe0c8]));
+          inst.put('jar', p.x, p.y, p.z, { x: s, y: s * 1.7, z: s }, P([0xe8a448, 0xc85a3a, 0x9ab85a, 0xe8c878, 0xb07848]));
           inst.put('lid', p.x, p.y + s * 1.7 + 0.008, p.z, { x: s * 0.82, y: 0.02, z: s * 0.82 }, 0xffd890);
           for (let j = 0; j < 4; j++) inst.put('pellet', p.x + rng.range(-0.3, 0.3) * s, p.y + 0.03 + j * 0.03, p.z + rng.range(-0.3, 0.3) * s, { x: 0.022, y: 0.016, z: 0.022 }, P([0x6a4a2a, 0x8a6a4a, 0x5a3a20]));
           u += s * 1.2;
@@ -480,7 +480,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
       const body = new THREE.Group();
       body.position.y = -hang - 0.42 - 0.2 * 0.75 - 0.05;
       g.add(body);
-      body.add(new THREE.Mesh(cageG, cageMat), new THREE.Mesh(trayG, darkOak));
+      body.add(new THREE.Mesh(cageG, cageMat), new THREE.Mesh(trayG, cageMat));
       const prox = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.75, 8).translate(0, 0.33, 0), new THREE.MeshBasicMaterial({ visible: false }));
       body.add(prox);
       let owlIdx = -1;

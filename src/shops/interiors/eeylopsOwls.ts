@@ -121,17 +121,17 @@ function featherTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#b8b8b8'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#d0d0d0'; g.fillRect(0, 0, S, S);
   const rows = 8, cols = 8, rh = S / rows, cw = S / cols;
   for (let r = rows; r >= -1; r--) {
     for (let k = -1; k <= cols; k++) {
       const x = k * cw + (r % 2 ? cw / 2 : 0), y = r * rh;
       for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
         const gr = g.createRadialGradient(x + dx, y + dy - rh * 0.4, 1, x + dx, y + dy - rh * 0.2, cw * 0.75);
-        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.7, '#d4d4d4'); gr.addColorStop(1, '#7c7c7c');
+        gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.7, '#e6e6e6'); gr.addColorStop(1, '#a8a8a8');
         g.fillStyle = gr;
         g.beginPath(); g.ellipse(x + dx, y + dy, cw * 0.62, rh * 1.05, 0, 0, Math.PI); g.fill();
-        g.strokeStyle = 'rgba(70,70,70,0.35)'; g.lineWidth = 0.7;
+        g.strokeStyle = 'rgba(70,70,70,0.16)'; g.lineWidth = 0.7;
         g.beginPath(); g.moveTo(x + dx, y + dy + 1); g.lineTo(x + dx, y + dy + rh * 0.9); g.stroke(); // rachis
       }
     }

@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { buildHangingSign, buildTownhouse, mergeStatic, planShopfront, type Animator, type Kit } from '../architecture/kit';
 import { SeededRandom } from '../core/random';
 import { dressWindow } from '../props/dioramas';
-import { TEAMS, buildQuidditchInterior } from './interiors/quidditchInterior';
+import { TEAMS, buildQuidditchInterior, posterTexture } from './interiors/quidditchInterior';
 import type { ShopModule } from './index';
 
 const W = 6.6;
@@ -73,6 +73,38 @@ function pennantAtlas(): THREE.CanvasTexture {
   });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Window backdrop: crimson-and-gold striped hangings with team posters and a row of pennants. */
+function teamWallTexture(): THREE.CanvasTexture {
+  const W = 1024, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  for (let x = 0; x < W; x += 64) { g.fillStyle = (x / 64) % 2 ? '#b8862a' : '#8e1822'; g.fillRect(x, 0, 64, H); }
+  g.fillStyle = 'rgba(255,230,170,0.18)'; for (let x = 0; x < W; x += 64) g.fillRect(x + 30, 0, 3, H);
+  const slogans = ['Thunder from the stands', 'Fly high, fly fair', 'Stone-cold steady', 'Fire in the wings', 'Mind the sting'];
+  const order = [0, 3, 1, 4, 2];
+  order.forEach((ti, k) => {
+    const img = posterTexture(TEAMS[ti], slogans[ti]).image as HTMLCanvasElement;
+    const pw = 150, ph = 206, x = 52 + k * 190, y = 150 + (k % 2) * 40;
+    g.fillStyle = 'rgba(40,10,5,0.45)'; g.fillRect(x + 6, y + 8, pw, ph);
+    g.drawImage(img, x, y, pw, ph);
+    g.strokeStyle = '#e8c060'; g.lineWidth = 5; g.strokeRect(x - 2, y - 2, pw + 4, ph + 4);
+  });
+  // bunting along the top
+  g.strokeStyle = '#f4ead0'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(0, 40); g.quadraticCurveTo(W / 2, 110, W, 40); g.stroke();
+  for (let i = 0; i < 18; i++) {
+    const t = (i + 0.5) / 18, x = t * W, y = 40 + 70 * 2 * t * (1 - t) * 1.0;
+    const [, a, b] = TEAMS[i % TEAMS.length];
+    g.fillStyle = a; g.beginPath(); g.moveTo(x - 20, y); g.lineTo(x + 20, y); g.lineTo(x, y + 60); g.closePath(); g.fill();
+    g.fillStyle = b; g.fillRect(x - 20, y, 40, 7);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -219,7 +251,7 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
       name: 'quidditch', width: W, depth: DEPTH, side: brick, trim: crimson,
       storeys: [
         { height: H0, material: brick, worldSize: M.worldSize('brick'), openings: sf.openings, lean: [0.15, 0.1] },
-        { height: 3.2, material: brick, worldSize: M.worldSize('brick'), openings: wins(0.85, 1.65), lean: [0.6, -0.3], band: true },
+        { height: 3.2, material: brick, worldSize: M.worldSize('brick'), openings: wins(1.12, 1.5), lean: [0.6, -0.3], band: true },
         { height: 3.0, material: brick, worldSize: M.worldSize('brick'), openings: wins(0.8, 1.5), lean: [0.9, 0.35], band: true },
       ],
       roof: { kind: 'eaves', pitch: 48, dormers: 1, chimneys: [{ x: -W / 2 + 0.7, flues: 3 }, { x: W / 2 - 0.7, flues: 2 }], trim: crimson },
@@ -230,10 +262,20 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
     built.displays.forEach((d) => animators.push(...dressWindow(kit, d, 'quidditch', rng, { floatingBroom: d.kind === 'bay', glow: 0xffc070 })));
     const bay = built.displays.find((d) => d.kind === 'bay')!;
     const bayX = bay.anchor.parent!.position.x;
+    {
+      // Team hangings in front of the diorama's back shelving: colour instead of a wall of dark balls.
+      const { halfWidth, interiorDepth, height } = bay.bay.displaySize;
+      const tex = teamWallTexture();
+      const w = (halfWidth + 0.06) * 2, h = height + 0.05;
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.3, roughness: 0.9 }));
+      wall.position.set(0, h / 2, -interiorDepth + 0.1 + 0.3);
+      wall.name = 'qq-team-wall';
+      bay.anchor.add(wall);
+    }
 
-    // ---- Striped awning over the bay (on the first-floor sill line, clear of the fascia) ----
-    const aw = awning(kit, 4.5, 1.15, 0.62, 'BROOMS · BALLS · TEAM ROBES');
-    aw.position.set(bayX, 0.16, 0.04);
+    // ---- Striped awning over the shopfront, mounted above the fascia so the lettering stays clear ----
+    const aw = awning(kit, 4.5, 1.0, 0.42, 'BROOMS · BALLS · TEAM ROBES');
+    aw.position.set(bayX, 0.98, 0.04);
     g1.add(aw);
 
     // ---- Bunting of team pennants across the first floor ----
