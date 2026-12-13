@@ -87,6 +87,10 @@ export class LightPool {
    * so two similar candidates don't trade places every frame while walking.
    */
   update(camera: THREE.Camera, dt: number): void {
+    // A negative or huge frame step (timer hiccup, tab switch, long shader compile) would push the
+    // fade weights outside [0, 1], and the smoothstep below turns that into lights millions of
+    // times too bright that take many seconds to settle. Clamp the step and the weights.
+    dt = Number.isFinite(dt) ? THREE.MathUtils.clamp(dt, 0, 0.1) : 0;
     this.projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.projView);
     const cam = camera.position;
@@ -117,7 +121,7 @@ export class LightPool {
         if (free >= 0) { st.slot = free; this.slotOwner[free] = s; }
       }
       if (st.slot < 0) { st.weight = 0; continue; }
-      st.weight += ((want.has(s) ? 1 : 0) - st.weight) * (want.has(s) ? kIn : kOut);
+      st.weight = THREE.MathUtils.clamp(st.weight + ((want.has(s) ? 1 : 0) - st.weight) * (want.has(s) ? kIn : kOut), 0, 1);
       if (!want.has(s) && st.weight < 0.004) { this.slotOwner[st.slot] = null; st.slot = -1; st.weight = 0; }
     }
     // If every slot is held by fading lights and a wanted one is waiting, evict the faintest fader.

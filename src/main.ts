@@ -53,7 +53,7 @@ window.addEventListener('resize', onResize);
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((time) => {
   timer.update(time);
-  const dt = Math.min(timer.getDelta(), 0.1);
+  const dt = Math.max(0, Math.min(timer.getDelta(), 0.1)); // never negative (timer hiccups)
   debug?.update(dt, timer.getElapsed());
   if (alley) alley.update(dt, timer.getElapsed()); // drives the explorer (walk / tour / orbit)
   else controls.update();
