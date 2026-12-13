@@ -36,7 +36,8 @@ export interface RoomSpec {
 export type SfxName =
   | 'ding' | 'kaching' | 'boing' | 'squeak' | 'whoopee' | 'pop' | 'laugh' | 'honk' | 'jingle'
   | 'thunderlet' | 'chime' | 'fanfare' | 'whistle' | 'crank' | 'swish' | 'puff' | 'creak'
-  | 'hoot' | 'flap' | 'thud';
+  | 'hoot' | 'flap' | 'thud'
+  | 'snip' | 'croak' | 'meow' | 'caw' | 'bubble' | 'hum';
 
 /** What an interactable may do to the world. Positions are WORLD space. */
 export interface InteractionFx {
