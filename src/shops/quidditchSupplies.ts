@@ -273,8 +273,7 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
     }
 
     // ---- Striped awning over the shopfront, mounted above the fascia ----
-    // full-width, and its valance carries the shop's name (from the pavement the canvas hides the fascia)
-    const aw = awning(kit, W - 0.24, 1.0, 0.42, 'QUALITY QUIDDITCH SUPPLIES');
+    const aw = awning(kit, W - 0.24, 1.0, 0.42, 'BROOMS · BALLS · TEAM ROBES · REPAIRS');
     aw.position.set(0, 0.98, 0.04);
     g1.add(aw);
 

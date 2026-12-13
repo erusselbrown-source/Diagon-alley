@@ -81,7 +81,9 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
 
   // ---- Materials ---------------------------------------------------------------------
   const oak = M.get('oak'), brass = M.get('brass'), iron = M.get('iron');
-  const darkOak = M.tinted('oak', 0xb48a62, 'eey-dark-oak');
+  // lamplit wood: a touch of self-glow from its own grain keeps the shadows honey-brown, not black
+  const warmLift = (m: THREE.MeshStandardMaterial, k: number) => M.memo(`eey-lift:${m.name}:${k}`, () => { const c = m.clone(); c.name = m.name; c.emissive.set(0xffa868); c.emissiveMap = c.map; c.emissiveIntensity = k; return c; }) as THREE.MeshStandardMaterial;
+  const darkOak = warmLift(M.tinted('oak', 0xd8b48a, 'eey-dark-oak'), 0.22);
   const beamOak = M.tinted('oak', 0x9a7050, 'eey-beam');
   const green = M.tinted('paint-emerald', 0xcfe8cf, 'eey-green');
   const floorMat = new THREE.MeshStandardMaterial({ map: plankTexture('eey-floor', { base: [150, 98, 56] }), roughness: 0.78 });
@@ -102,9 +104,9 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
 
   // Instanced stock
   inst.define('cage', domeCageGeometry(), M.display('brass', 0.25));
-  inst.define('tray', cageTrayGeometry(), M.display('oak', 0.25));
+  inst.define('tray', cageTrayGeometry(), M.display('oak', 0.45));
   const crate = crateGeometry(0.46, 0.5, 0.4);
-  inst.define('crate', crate.wood, M.display('oak', 0.22));
+  inst.define('crate', crate.wood, M.display('oak', 0.4));
   inst.define('crate-bars', crate.bars, M.display('iron', 0.1));
   inst.define('jar', lathe([[0, 0], [0.42, 0], [0.5, 0.08], [0.5, 0.8], [0.4, 0.9], [0.4, 1], [0, 1]], 16), M.displayFrom('eey-jar', M.memo('eey-jar-base', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12 })), 0.28));
   inst.define('lid', new THREE.CylinderGeometry(0.5, 0.5, 1, 16), M.display('brass', 0.3));
@@ -208,7 +210,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
         if (rng.chance(0.42)) {
           const p = at(rLeft, u + 0.25, y, d * 0.5);
           const s = rng.range(0.95, 1.05);
-          inst.put('crate', p.x, p.y, p.z, { x: s, y: s * (ti === 3 ? 0.98 : 1.24), z: s }, 0xc0956a, [0, rLeft.phi, 0]);
+          inst.put('crate', p.x, p.y, p.z, { x: s, y: s * (ti === 3 ? 0.98 : 1.24), z: s }, 0xf0c090, [0, rLeft.phi, 0]);
           inst.put('crate-bars', p.x, p.y, p.z, { x: s, y: s * (ti === 3 ? 0.98 : 1.24), z: s }, 0x6a6a70, [0, rLeft.phi, 0]);
           if (rng.chance(0.85)) {
             const q = at(rLeft, u + 0.25, y + 0.024, d * 0.52);
@@ -331,7 +333,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
   const TX = -0.7, TZ = ZB + 2.55;
   {
     const tb = new GeometryBucket();
-    const bark = M.tinted('oak', 0x6a5040, 'eey-bark');
+    const bark = warmLift(M.tinted('oak', 0xc09a72, 'eey-bark'), 0.25);
     tb.add(darkOak, lathe([[0, 0], [0.42, 0], [0.45, 0.04], [0.4, 0.34], [0.43, 0.38], [0, 0.38]], 24), new THREE.Matrix4().makeTranslation(TX, FL, TZ));
     for (const y of [0.08, 0.3]) tb.add(iron, new THREE.TorusGeometry(0.425, 0.012, 6, 32).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(TX, FL + y, TZ));
     const trunk = new THREE.CatmullRomCurve3([V3(TX, FL + 0.3, TZ), V3(TX + 0.05, FL + 1.0, TZ + 0.04), V3(TX - 0.04, FL + 1.7, TZ - 0.03), V3(TX + 0.06, FL + 2.45, TZ)]);
@@ -481,7 +483,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
       const body = new THREE.Group();
       body.position.y = -hang - 0.42 - 0.2 * 0.75 - 0.05;
       g.add(body);
-      body.add(new THREE.Mesh(cageG, cageMat), new THREE.Mesh(trayG, cageMat));
+      body.add(new THREE.Mesh(cageG, cageMat), new THREE.Mesh(trayG, M.display('oak', 0.45)));
       const prox = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.75, 8).translate(0, 0.33, 0), new THREE.MeshBasicMaterial({ visible: false }));
       body.add(prox);
       let owlIdx = -1;

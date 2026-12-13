@@ -148,7 +148,7 @@ export function planShopfront(kit: Kit, width: number, spec: ShopfrontSpec): Sho
       const fascia = new THREE.Mesh(new THREE.PlaneGeometry(fw, FH), letteringMaterial({
         text: spec.name, sub: spec.sub, aspect: fw / FH, ground: spec.fasciaColor, style: spec.letterStyle ?? 'gold', wear: spec.wear ?? 0.25, seed: spec.name,
       }));
-      fascia.position.set(0, fasciaY0 + FH / 2, 0.102);
+      fascia.position.set(0, fasciaY0 + FH / 2, 0.118); // proud of the backing board even at the tilted top edge
       fascia.rotation.x = -0.04;
       storey.add(fascia);
       return { displays, doors, fascia };
