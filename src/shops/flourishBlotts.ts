@@ -89,9 +89,8 @@ export const FLOURISH_BLOTTS: ShopModule = {
     house.storeys[1].add(sign.group);
 
     // ---- Walk-in bookshop behind the double doors ----------------------------------
-    const NOFB = location.search.includes('nofb'); // TEMP
-    const interior = NOFB ? undefined : buildFlourishBlottsInterior(kit, kit.useRng('flourish-blotts-interior'), built.doors[0]?.leaves ?? []);
-    if (interior) house.group.add(interior.group);
+    const interior = buildFlourishBlottsInterior(kit, kit.useRng('flourish-blotts-interior'), built.doors[0]?.leaves ?? []);
+    house.group.add(interior.group);
 
     mergeStatic(house.group, 'flourish-blotts-static');
     return { group: house.group, doors: built.doors, animators: [sign, ...animators], interior };
