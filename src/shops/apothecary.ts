@@ -1,5 +1,5 @@
 /**
- * Mortlake & Pipp, apothecary. A deep-teal front with one wide five-faceted bow
+ * Slug & Jiggers, apothecary. A deep-teal front with one wide five-faceted bow
  * window full of glowing show-globes (great glass carboys of jewel-coloured
  * tinctures on brass stands), bunches of drying herbs strung across the top
  * of the glass, gold lettering on a bottle-green fascia, a half-timbered,
@@ -68,7 +68,7 @@ function mortarBody(kit: Kit): THREE.Group {
 
 export const APOTHECARY: ShopModule = {
   id: 'apothecary',
-  name: 'Mortlake & Pipp Apothecary',
+  name: 'Slug & Jiggers Apothecary',
   frontage: W,
   depth: DEPTH,
   build({ kit }) {
@@ -82,7 +82,7 @@ export const APOTHECARY: ShopModule = {
     const sf = planShopfront(kit, W, {
       height: H0,
       items: [{ kind: 'bay', width: 3.0, projection: 0.55, panes: [2, 3], facets: 5 }, { kind: 'door', width: 1.2, glazed: true, fanlight: true, openable: true }],
-      name: 'MORTLAKE & PIPP', sub: 'Apothecary · Remedies & Rarities', letterStyle: 'gold', fasciaColor: '#0e2e26',
+      name: 'SLUG & JIGGERS', sub: 'Apothecary · Remedies & Rarities', letterStyle: 'gold', fasciaColor: '#0e2e26',
       paint: teal, muntin: bottle, doorLeaf: bottle, floor: FLOOR, wear: 0.04, interiorGlow: 0xffcf90, interior: 'plaster', fasciaHeight: 0.66,
     });
     const house = buildTownhouse(kit, {

@@ -1,5 +1,5 @@
 /**
- * Whiskerwood's creature emporium. A sunny mustard-and-emerald front with twin bow
+ * the Magical Menagerie. A sunny mustard-and-emerald front with twin bow
  * windows of cages, perches and a hanging birdcage,  gold lettering on a bottle-green fascia, warm red brick
  * upper storeys with emerald shutters and a ginger cat dozing in a window
  * box, and a gilded birdcage swinging from the sign bracket. Walk in through
@@ -41,7 +41,7 @@ function birdcage(kit: Kit, gold: THREE.Material, bird: number, h = 0.42, r = 0.
 
 export const MAGICAL_MENAGERIE: ShopModule = {
   id: 'magical-menagerie',
-  name: "Whiskerwood's Creature Emporium",
+  name: 'Magical Menagerie',
   frontage: W,
   depth: DEPTH,
   build({ kit }) {
@@ -53,7 +53,7 @@ export const MAGICAL_MENAGERIE: ShopModule = {
     const sf = planShopfront(kit, W, {
       height: H0,
       items: [{ kind: 'bay', width: 1.6, projection: 0.42, panes: [2, 3], facets: 3 }, { kind: 'door', width: 1.2, glazed: true, fanlight: true, openable: true }, { kind: 'bay', width: 1.6, projection: 0.42, panes: [2, 3], facets: 3 }],
-      name: "WHISKERWOOD'S", sub: 'Creature Emporium · Familiars & Pets', letterStyle: 'gold', fasciaColor: '#123a24',
+      name: 'MAGICAL MENAGERIE', sub: 'Familiars · Pets · Curious Creatures', letterStyle: 'gold', fasciaColor: '#123a24',
       paint: mustard, muntin: emerald, doorLeaf: emerald, floor: FLOOR, wear: 0.03, interiorGlow: 0xffd8a0, interior: 'plaster', fasciaHeight: 0.66,
     });
     const up = (y: number, h: number, n: number, ww: number) => Array.from({ length: n }, (_, i) => ({ kind: 'window' as const, x: (W * (i + 0.5)) / n - ww / 2, y, width: ww, height: h }));

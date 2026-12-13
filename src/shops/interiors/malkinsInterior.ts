@@ -1,5 +1,5 @@
 /**
- * The walk-in salon of Thistledown & Plum, robes and finery.
+ * The walk-in salon of Madam Malkin's, robes and finery.
  *
  * Room (shop-local metres): x ∈ [−2.9, 2.9], z ∈ [−7.7, −2.15], entered
  * through a short vestibule from the double doors. Rose-and-plum damask over

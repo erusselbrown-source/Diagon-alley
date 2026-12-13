@@ -1,5 +1,5 @@
 /**
- * The walk-in shop of Whiskerwood's creature emporium: cramped, noisy and cheerful.
+ * The walk-in shop of the Magical Menagerie: cramped, noisy and cheerful.
  *
  * Room (shop-local metres): x ∈ [−2.45, 2.45], z ∈ [−7.7, −2.15], entered
  * through a central vestibule. Honey floorboards, sunny striped paper over

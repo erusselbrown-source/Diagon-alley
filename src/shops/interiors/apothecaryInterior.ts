@@ -1,5 +1,5 @@
 /**
- * The walk-in shop of Mortlake & Pipp, apothecary — cluttered and mysterious,
+ * The walk-in shop of Slug & Jiggers, apothecary — cluttered and mysterious,
  * but warmly lit by a crackling hearth, oil lanterns and glowing jars.
  *
  * Room (shop-local metres): x ∈ [−2.45, 2.45], z ∈ [−7.7, −2.15], floor 0.32,
