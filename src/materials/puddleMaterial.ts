@@ -93,7 +93,7 @@ export function createPuddleMaterial(): PuddleMaterial {
           return sum;
         }`)
       .replace('void main() {', 'void main() {\n  float pMask = puddleMask();')
-      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  diffuseColor.a *= pMask * 0.8 * mix(0.3, 1.0, smoothstep(0.05, 0.5, uWet));')
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  diffuseColor.a *= pMask * 0.8 * mix(0.3, 1.0, smoothstep(0.05, 0.5, uWet)) * (vShape < 0.5 ? 1.0 : smoothstep(0.12, 0.45, uWet)); // gutter run-off only when wet: dry, it glints through the stone joints')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.45, mix(0.3, 0.06, smoothstep(0.1, 0.6, uWet)), smoothstep(0.05, 0.6, pMask));')
       // Direct (punctual) lights see a rougher surface than the mirror IBL: a point light on a 0.02-rough
       // mirror is a sub-pixel HDR spike that bloom smears into a glowing blob. Real lamp reflections in

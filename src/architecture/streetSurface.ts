@@ -502,6 +502,44 @@ export function buildStreetSurface(layout: StreetLayout, lib: MaterialLibrary): 
     for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
     paveBeds.push(ng);
   }
+  // Ground catch: one dark skin a little under the whole street, wall to wall, so no seam
+  // between instanced pieces (gutter-stone joints, flag joints, the pavement's end at the plaza)
+  // can ever open onto the sky. Costs one draw.
+  {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const ACROSS = 12;
+    let rows = 0;
+    for (let s = -1; s <= layout.length + 1; s += 0.5) {
+      layout.frame(s, f);
+      const hw = layout.widthAtS(s) / 2 + 0.6;
+      for (let k = 0; k <= ACROSS; k++) {
+        const d = -hw + (2 * hw * k) / ACROSS;
+        const y = Math.min(layout.surfaceY(s, Math.max(-layout.pavedHalfWidth(s), Math.min(layout.pavedHalfWidth(s), d))), f.y) - 0.12;
+        pos.push(f.x + f.nx * d, y, f.z + f.nz * d);
+        uv.push(d / ws('grit'), s / ws('grit'));
+      }
+      rows++;
+    }
+    const W = ACROSS + 1;
+    for (let r = 0; r < rows - 1; r++) for (let k = 0; k < ACROSS; k++) {
+      const a2 = r * W + k;
+      idx.push(a2, a2 + W, a2 + 1, a2 + 1, a2 + W, a2 + W + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    if (g.getAttribute('normal').getY(0) < 0) g.setIndex(idx.map((_, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]]));
+    g.computeVertexNormals();
+    const catchMat = (gritMat as THREE.MeshStandardMaterial).clone();
+    catchMat.color.multiplyScalar(0.35);
+    catchMat.side = THREE.DoubleSide;
+    const groundCatch = new THREE.Mesh(g, catchMat);
+    groundCatch.name = 'ground-catch';
+    groundCatch.receiveShadow = true;
+    group.add(groundCatch);
+  }
   const paveBed = new THREE.Mesh(mergeGeometries(paveBeds)!, gritMat);
   paveBed.material = gritMat.clone();
   (paveBed.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;

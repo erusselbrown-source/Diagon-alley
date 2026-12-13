@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { ShopInterior } from './interior';
 import { clearInteriorVolumes } from './interiorClip';
 import { SeededRandom } from '../core/random';
-import { mergeByCell, type Animator, type Kit } from '../architecture/kit';
+import { chamferBox, mergeByCell, type Animator, type Kit } from '../architecture/kit';
 import type { Side, StoopSite, StreetLayout } from '../architecture/street';
 import { createFiller, TRADES } from './fillers';
 import type { ShopModule } from './index';
@@ -81,6 +81,7 @@ export function buildShops(kit: Kit, layout: StreetLayout, placements: Placement
   const names: BuiltShops['names'] = [];
   const interiors: BuiltShops['interiors'] = [];
   let seed = 0;
+  const placed: PlacedShop[] = [];
   for (const p of placements) {
     const tr = layout.frontageTransform(p.side, p.s0, p.module.frontage);
     const built = p.module.build({ kit });
@@ -88,6 +89,7 @@ export function buildShops(kit: Kit, layout: StreetLayout, placements: Placement
     built.group.matrix.copy(tr.matrix);
     built.group.name = `shop:${p.module.name}`;
     group.add(built.group);
+    placed.push({ side: p.side, s0: p.s0, s1: p.s0 + p.module.frontage, frontage: p.module.frontage, matrix: tr.matrix, inward: tr.inward, box: new THREE.Box3().setFromObject(built.group) });
     animators.push(...(built.animators ?? []));
     names.push({ name: p.module.name, side: p.side, s0: p.s0, frontage: p.module.frontage });
     if (built.interior) interiors.push({ name: p.module.name, interior: built.interior, matrix: tr.matrix.clone() });
@@ -96,6 +98,7 @@ export function buildShops(kit: Kit, layout: StreetLayout, placements: Placement
       stoops.push({ s, side: p.side, width: d.width + 0.45, steps: Math.max(1, Math.round(d.floor / 0.16)), seed: seed++ });
     }
   }
+  addPartyPiers(kit, group, placed);
   // Batch static geometry street-wide (per material × 48 m cell). The merged
   // meshes live in world space, so they sit in a separate identity group.
   const batched = mergeByCell(group, 48, 'shops-batched');
@@ -109,4 +112,50 @@ export function buildShops(kit: Kit, layout: StreetLayout, placements: Placement
     group: root, animators, stoops, names, interiors,
     stats: { shops: placements.length, fillers: placements.filter((p) => p.module.id.startsWith('filler:')).length },
   };
+}
+
+interface PlacedShop { side: Side; s0: number; s1: number; frontage: number; matrix: THREE.Matrix4; inward: THREE.Vector3; box: THREE.Box3 }
+
+/**
+ * Party-wall piers. Neighbours meet flush at the building line, but each leans and
+ * turns its own way along the curve, so on the bends (and where the street opens into
+ * the plaza) a wedge of sky can open between their side walls. A brick pier set just
+ * behind the facades at every junction closes it; it stops below the lower eaves.
+ */
+function addPartyPiers(kit: Kit, group: THREE.Group, placed: PlacedShop[]): void {
+  const M = kit.mats;
+  const brick = M.get('brick');
+  const geoCache = new Map<string, THREE.BufferGeometry>();
+  const corner = (p: PlacedShop, sx: number) => new THREE.Vector3(sx * p.frontage / 2, 0, 0).applyMatrix4(p.matrix);
+  for (const side of ['left', 'right'] as Side[]) {
+    const row = placed.filter((p) => p.side === side).sort((a, b) => a.s0 - b.s0);
+    for (let i = 0; i + 1 < row.length; i++) {
+      const A = row[i], B = row[i + 1];
+      if (Math.abs(A.s1 - B.s0) > 0.05) continue; // a reservation (alcove, lane) sits between them
+      // The touching corners: whichever pair of A's and B's front corners lie closest.
+      let best: [THREE.Vector3, THREE.Vector3] | null = null, bd = Infinity;
+      for (const sa of [-1, 1]) for (const sb of [-1, 1]) {
+        const ca = corner(A, sa), cb = corner(B, sb), d = ca.distanceTo(cb);
+        if (d < bd) { bd = d; best = [ca, cb]; }
+      }
+      if (!best) continue;
+      const J = best[0].clone().lerp(best[1], 0.5);
+      const ground = Math.min(best[0].y, best[1].y);
+      const top = Math.min(A.box.max.y, B.box.max.y) - 1.2;
+      const h = Math.round((top - ground) * 4) / 4;
+      if (h < 2.5) continue;
+      const inward = A.inward.clone().add(B.inward).setY(0).normalize();
+      const W = 0.9, D = 4.5, SET = 0.4; // width across the joint, depth back, setback behind the facades
+      const key = `${h}`;
+      let geo = geoCache.get(key);
+      if (!geo) { geo = chamferBox(W, h, D, 0.02, M.worldSize('brick')); geoCache.set(key, geo); }
+      const pier = new THREE.Mesh(geo, brick);
+      pier.position.copy(J).addScaledVector(inward, -(SET + D / 2));
+      pier.position.y = ground + h / 2 - 0.05;
+      pier.rotation.y = Math.atan2(inward.x, inward.z);
+      pier.castShadow = pier.receiveShadow = true;
+      pier.name = 'party-pier';
+      group.add(pier);
+    }
+  }
 }

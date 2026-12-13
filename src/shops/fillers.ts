@@ -30,7 +30,7 @@ export interface Trade {
 
 export const TRADES: Trade[] = [
   { id: 'apothecary', names: ['Nettle & Gall Apothecary', "Mr Mulpepper's Apothecary"], sub: 'Ingredients · Remedies · Rare Roots', sign: 'Apothecary', theme: 'apothecary', paints: ['paint-teal', 'paint-emerald'], fascia: ['#0f3a36', '#123a22'], letter: 'gold' },
-  { id: 'robes', names: ["Madam Malkin's Robes for All Occasions", "Twilfitt & Tatting's"], sub: 'Robes · Cloaks · Hats', sign: 'Robes', theme: 'robes', paints: ['paint-plum', 'paint-violet'], fascia: ['#3a1226', '#2a1240'], letter: 'gold' },
+  { id: 'robes', names: ["Hemlock & Hem Tailoring", "Twilfitt & Tatting's"], sub: 'Robes · Cloaks · Hats', sign: 'Robes', theme: 'robes', paints: ['paint-plum', 'paint-violet'], fascia: ['#3a1226', '#2a1240'], letter: 'gold' },
   { id: 'quidditch', names: ['Broomstix', 'The Seeker’s Shed'], sub: 'Brooms · Balls · Team Robes', sign: 'Quidditch', theme: 'quidditch', paints: ['paint-emerald', 'paint-mustard'], fascia: ['#143a24', '#6a4e10'], letter: 'cream' },
   { id: 'owls', names: ['The Owlery Mews', 'Perch & Plume'], sub: 'Tawny · Screech · Barn · Brown · Snowy', sign: 'Owls', theme: 'owls', paints: ['paint-ochre', 'paint-charcoal'], fascia: ['#2a2622', '#5a4214'], letter: 'gold' },
   { id: 'icecream', names: ["Florean Fortescue's Ice Cream Parlour", "Fortescue's Sundae Salon"], sub: 'Ices · Sundaes · Sherbets', sign: 'Ices', theme: 'icecream', paints: ['paint-cream', 'paint-magenta'], fascia: ['#f1e6cc', '#5a0e36'], letter: 'black', awning: ['#e8577f', '#f6ecd8'] },
