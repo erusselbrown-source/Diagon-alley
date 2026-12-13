@@ -236,7 +236,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
   const gilt = M.memo('gi-gilt', () => new THREE.MeshStandardMaterial({ name: 'gi-gilt', color: 0xe8b84e, metalness: 1, roughness: 0.26, emissive: 0x7a5414, emissiveIntensity: 0.45 })) as THREE.MeshStandardMaterial;
   const gold = M.memo('gi-gold', () => new THREE.MeshStandardMaterial({ name: 'gi-gold', color: 0xffc840, metalness: 1, roughness: 0.2, emissive: 0x8a5a00, emissiveIntensity: 0.7 })) as THREE.MeshStandardMaterial;
   const brass = warm(M.get('brass'), 'brass', 0x6a4a18, 0.25);
-  const wood = warm(M.tinted('oak', 0x9a5434, 'mahogany'), 'wood', 0x3a1408, 0.12);
+  const wood = warm(M.tinted('oak', 0xa85c38, 'mahogany'), 'wood', 0x5a2410, 0.22);
   const velvet = warm(M.tinted('velvet', 0xc02838, 'crimson'), 'velvet', 0x5a0a12, 0.2);
   const leather = warm(M.get('leather'), 'leather', 0x301008, 0.15);
   const ink = M.memo('gi-ink', () => new THREE.MeshStandardMaterial({ name: 'gi-ink', color: 0x101018, roughness: 0.15, metalness: 0.2 }));
@@ -257,7 +257,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
   const bannerMat = M.memo('gi-banner', () => { const t = bannerTexture(); return new THREE.MeshStandardMaterial({ name: 'gi-banner', map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, emissive: 0x5a0a10, emissiveIntensity: 0.35 }); });
   const rock = (() => {
     const r = rockMaps();
-    return new THREE.MeshStandardMaterial({ name: 'gi-rock', map: r.map, normalMap: r.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.92, emissive: 0x3a2412, emissiveIntensity: 0.32, emissiveMap: r.map });
+    return new THREE.MeshStandardMaterial({ name: 'gi-rock', map: r.map, normalMap: r.normalMap, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.92, emissive: 0x6a3a1a, emissiveIntensity: 0.45, emissiveMap: r.map });
   })();
   const goblinMat = goblinMaterial();
 
@@ -745,7 +745,7 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
       inst.put('gem', 1.4 + rng.range(-0.12, 0.12), FY + 1.39 + rng.range(0, 0.03), DESK_Z + 0.24 + rng.range(-0.07, 0.07), { x: s, y: s * 1.2, z: s }, rng.pick([0xe0103a, 0x10c060, 0x2050ff, 0xa040e0, 0xffc020]), [rng.range(0, 3), rng.range(0, 3), 0]);
     }
     blockers.push({ x0: -DX - 0.3, x1: DX + 0.3, z0: HZ1, z1: DESK_Z + 1.02 });
-    lights.push({ position: V3(0, FY + 3.4, DESK_Z + 0.6), color: C(0xffd08a), distance: 6, decay: 1.0, intensity: () => 2.4 * hallOn });
+    lights.push({ position: V3(0, FY + 3.2, DESK_Z + 2.4), color: C(0xffd08a), distance: 7, decay: 1.0, intensity: () => 2.6 * hallOn });
   }
 
   // ---- Chandeliers --------------------------------------------------------------------
@@ -1063,15 +1063,15 @@ export function buildGringottsInterior(kit: Kit, rng: SeededRandom, o: Gringotts
     lantern(CX1 - 0.45, FY + 2.3, -25.2, 1);
     lantern(CX1 - 0.45, FY + 2.3, RAMP_Z - 1.4, 1);
     lantern(CX0 + 0.5, FY + 2.6, RAMP_Z - 0.6, -1);
-    lights.push({ position: V3(CX1 - 0.7, FY + 2.3, -25.4), color: C(0xffb060), distance: 7, decay: 1.0, intensity: () => (3 + 0.35 * Math.sin(now * 9) + 0.2 * Math.sin(now * 23)) * caveOn });
-    lights.push({ position: V3(4.0, FY + 1.2, RAMP_Z - 2.2), color: C(0xff9a50), distance: 7, decay: 1.0, intensity: () => (2.6 + 0.3 * Math.sin(now * 7 + 1)) * caveOn });
+    lights.push({ position: V3(CX1 - 0.7, FY + 2.3, -25.4), color: C(0xffb060), distance: 7, decay: 1.0, intensity: () => (5 + 0.5 * Math.sin(now * 9) + 0.3 * Math.sin(now * 23)) * caveOn });
+    lights.push({ position: V3(4.0, FY + 1.2, RAMP_Z - 2.2), color: C(0xff9a50), distance: 7, decay: 1.0, intensity: () => (4.5 + 0.4 * Math.sin(now * 7 + 1)) * caveOn });
     // the hall-side reveal of the doorway: rock lintel shadow gap closed with a jade soffit
     cb.box(jade, 2.0, 0.08, 0.45, 0.01, { x: DOOR_X, y: FY + 3.3 + 0.02, z: HZ1 - 0.2 }, undefined, WS);
     // mist rising out of the pit
     const mist = createMist([
-      { position: V3(TRACK_X - 0.4, FY - PIT - 0.6, -29.8), facing: V3(0, 0, 1), width: 6.0, height: 3.4, density: 0.55 },
-      { position: V3(TRACK_X, FY - PIT - 1.2, -32.3), facing: V3(0, 0, 1), width: 3.0, height: 3.0, density: 0.9 },
-    ], 0x8a7a6a);
+      { position: V3(TRACK_X - 0.4, FY - PIT - 0.6, -29.8), facing: V3(0, 0, 1), width: 6.0, height: 3.4, density: 0.4 },
+      { position: V3(TRACK_X, FY - PIT - 1.2, -32.3), facing: V3(0, 0, 1), width: 3.0, height: 3.0, density: 0.75 },
+    ], 0x5a3a22);
     cave.add(mist.object);
     tickers.push((dt, t) => mist.update(dt, t));
   }
