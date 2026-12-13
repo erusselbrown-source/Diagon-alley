@@ -1283,7 +1283,7 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     const pageL = new THREE.MeshStandardMaterial({ map: pageTexture(rng.fork('pageL'), false), roughness: 0.8, emissive: 0xffe4b0, emissiveIntensity: 0.1 });
     const pageR = new THREE.MeshStandardMaterial({ map: pageTexture(rng.fork('pageR'), true), roughness: 0.8, emissive: 0xffe4b0, emissiveIntensity: 0.1 });
     pageL.emissiveMap = pageL.map; pageR.emissiveMap = pageR.map;
-    const coverMat = M.tinted('leather', 0x2a6ac0, 'fb-tome');
+    const coverMat = M.memo('fb-tome-glow', () => { const m = (M.tinted('leather', 0xd04848, 'fb-tome') as THREE.MeshStandardMaterial).clone(); m.emissive.set(0x3a0c0c); m.emissiveIntensity = 1; return m; }) as THREE.MeshStandardMaterial;
     // right half (static): cover + page block + illuminated page
     mesh(new THREE.BoxGeometry(PW + 0.01, CT, PL + 0.02), coverMat, top, PW / 2, CT / 2, 0);
     mesh(new THREE.BoxGeometry(PW - 0.01, PT, PL - 0.02), cream, top, PW / 2 - 0.005, CT + PT / 2, 0);
@@ -1306,6 +1306,10 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
     const leafMesh = mesh(new THREE.PlaneGeometry(PW - 0.03, PL - 0.04).rotateX(-Math.PI / 2), pageR, leaf, PW / 2 - 0.01, 0, 0);
     (leafMesh.material as THREE.Material).side = THREE.DoubleSide;
     leaf.visible = false;
+    // collapse each tome part per material (the hinge and the turning leaf stay live)
+    mergeStatic(hinge, 'tome-left-baked');
+    hinge.userData.keep = true; leaf.userData.keep = true;
+    mergeStatic(top, 'tome-baked');
     bake(g, [top]);
     let t0 = -100;
     const HOLD = 12;
@@ -1570,21 +1574,29 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
       [V3(-2.42, FL + 0.515, -2.98), 0.4],                    // on the armchair cushion
       [towerTop[1].clone(), -0.6],                            // atop the tallest book tower
     ];
+    // one instanced draw for all three; each duck keeps its own hit proxy group
+    const duckIm = new THREE.InstancedMesh(duckGeo, gold, spots.length);
+    duckIm.name = 'fb:golden-ducks';
+    duckIm.frustumCulled = false;
+    group.add(duckIm);
+    const wob = new THREE.Matrix4(), sc = new THREE.Matrix4().makeScale(1.1, 1.1, 1.1), zero = new THREE.Matrix4().makeScale(0, 0, 0);
     spots.forEach(([p, yaw], i) => {
       const g = dyn(`golden-duck-${i}`);
-      const d = mesh(duckGeo, gold, g);
-      d.scale.setScalar(1.1);
       proxy(g, new THREE.SphereGeometry(0.13, 8, 6), 0.01, 0.08, 0);
       g.position.copy(p);
       g.rotation.y = yaw;
+      g.updateMatrix();
       let found = false;
-      tickers.push((_dt, t) => { if (!found) d.rotation.y = 0.15 * Math.sin(t * 1.5 + i); });
+      const place = (t: number) => { duckIm.setMatrixAt(i, found ? zero : wob.makeRotationY(0.15 * Math.sin(t * 1.5 + i)).premultiply(g.matrix).multiply(sc)); duckIm.instanceMatrix.needsUpdate = true; };
+      place(0);
+      tickers.push((_dt, t) => { if (!found) place(t); });
       interactables.push({
         object: g, activate(fx) {
           if (found) return;
           found = true;
           const w = g.getWorldPosition(new THREE.Vector3());
           g.visible = false;
+          place(0);
           fx.sparkle(w, [C(0xffc640), C(0xfff0a0), C(0xffffff)], 70, 1.8);
           fx.collect(`fb-duck-${i}`, w);
         },
@@ -1594,6 +1606,12 @@ export function buildFlourishBlottsInterior(kit: Kit, rng: SeededRandom, doorLea
 
   // ---- Finish ---------------------------------------------------------------------------------------
   staticG.add(...[...b.build('shell').children]);
+  // fold the visible parts of static fixtures (till body, lectern) into the shell merge; their hit proxies stay put
+  group.updateMatrixWorld(true);
+  for (const name of ['till-baked', 'lectern-baked']) {
+    const o = group.getObjectByName(name);
+    if (o) for (const c of [...o.children]) if (((c as THREE.Mesh).material as THREE.Material | undefined)?.visible !== false) staticG.attach(c);
+  }
   const bakedStatic = mergeStatic(staticG, 'flourish-blotts-interior-static');
   batch.build(staticG);
   group.traverse((o) => {
