@@ -22,7 +22,7 @@ function showGlobe(kit: Kit, liquid: number, r: number): THREE.Group {
   const g = new THREE.Group();
   const brass = M.get('brass');
   const glass = M.memo('ap-globe-glass', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, emissive: 0xfff0d0, emissiveIntensity: 0.06 }));
-  const liq = M.memo(`ap-globe-liq-${liquid.toString(16)}`, () => new THREE.MeshStandardMaterial({ color: liquid, roughness: 0.2, emissive: liquid, emissiveIntensity: 0.65, transparent: true, opacity: 0.9 }));
+  const liq = M.memo(`ap-globe-liq-${liquid.toString(16)}`, () => new THREE.MeshStandardMaterial({ color: liquid, roughness: 0.2, emissive: liquid, emissiveIntensity: 0.45, transparent: true, opacity: 0.9 }));
   const foot = new GeometryBucket();
   foot.add(brass, lathe([[0, 0], [0.12, 0], [0.13, 0.02], [0.06, 0.05], [0.035, 0.12], [0.05, 0.3], [0.035, 0.34], [0.09, 0.36], [0, 0.37]], 18));
   g.add(foot.build('globe-foot'));

@@ -546,7 +546,7 @@ export function fuzzBall(r: number, seed: number, detail = 3): THREE.BufferGeome
   for (let i = 0; i < p.count; i++) {
     const v = V3(p.getX(i), p.getY(i), p.getZ(i));
     const h = Math.sin(v.x * 91.3 / r * 0.1 + seed) * Math.sin(v.y * 73.1 / r * 0.1 + seed * 2) * Math.sin(v.z * 57.7 / r * 0.1 + seed * 3);
-    v.multiplyScalar(1 + 0.14 * Math.abs(h) + 0.05 * Math.sin(i * 12.9898 + seed));
+    v.multiplyScalar(1 + 0.14 * Math.abs(h) + 0.05 * Math.sin(((v.x * 12.9898 + v.y * 78.233 + v.z * 37.719) / r) * 7 + seed)); // position-hashed: duplicated corners move together (no cracks)
     p.setXYZ(i, v.x, v.y, v.z);
   }
   // Icosahedron vertices are not shared, so averaging needs a merge: recompute smooth normals by position.
