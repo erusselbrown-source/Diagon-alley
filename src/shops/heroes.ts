@@ -9,6 +9,7 @@ import { FLOURISH_BLOTTS } from './flourishBlotts';
 import { WISEACRES } from './wiseacres';
 import { WEASLEY_WHEEZES } from './weasleyWheezes';
 import { MADAM_MALKINS } from './madamMalkins';
+import { APOTHECARY } from './apothecary';
 
 export const HERO_PLACEMENTS: Placement[] = [
   { module: OLLIVANDERS, side: 'right', s0: 18.05 }, // flush after the alcove at s = 17
@@ -16,4 +17,5 @@ export const HERO_PLACEMENTS: Placement[] = [
   { module: WISEACRES, side: 'right', s0: 40.0 },
   { module: WEASLEY_WHEEZES, side: 'left', s0: 57.8 },
   { module: MADAM_MALKINS, side: 'right', s0: 2.8 }, // leaves 2.3 m for a filler after the courtyard
+  { module: APOTHECARY, side: 'right', s0: 49.0 }, // leaves 2.4 m for a filler after Wiseacres
 ];

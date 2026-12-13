@@ -73,7 +73,7 @@ export function buildApothecaryInterior(kit: Kit, rng: SeededRandom, doorLeaves:
   const limewash = M.memo('ap-limewash', () => { const m = M.get('plaster').clone(); m.color.set(0xf2d8b0); m.emissive = new THREE.Color(0xffd0a0); m.emissiveMap = m.map; m.emissiveIntensity = 0.16; m.name = 'ap-limewash'; return m; });
   const ceilMat = M.memo('ap-ceiling', () => { const m = M.get('plaster').clone(); m.color.set(0xe8d0b0); m.emissive = new THREE.Color(0xffc890); m.emissiveMap = m.map; m.emissiveIntensity = 0.12; m.name = 'ap-ceiling'; return m; });
   const brick = M.memo('ap-brick', () => { const m = M.get('brick').clone(); m.color.set(0xf0b090); m.emissive = new THREE.Color(0x8a3a1a); m.emissiveMap = m.map; m.emissiveIntensity = 0.2; m.name = 'ap-brick'; return m; });
-  const bone = M.memo('ap-bone', () => new THREE.MeshStandardMaterial({ color: 0xf2e6c8, roughness: 0.6, emissive: 0x6a5a40, emissiveIntensity: 0.35 }));
+  const bone = M.memo('ap-bone', () => new THREE.MeshStandardMaterial({ color: 0xe6d8b8, roughness: 0.7, emissive: 0x6a5a40, emissiveIntensity: 0.12 }));
   const glossy = M.memo('ap-glossy', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0 }));
   const jarGlass = M.displayFrom('ap-glass', glossy, 1.0);
 
@@ -157,7 +157,7 @@ export function buildApothecaryInterior(kit: Kit, rng: SeededRandom, doorLeaves:
   };
 
   // ---- Specimen jars: tinted see-through glass with something floating inside -----------------------
-  const specGlass = M.memo('ap-spec-glass', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.38, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.0 }));
+  const specGlass = <THREE.MeshStandardMaterial>M.memo('ap-spec-glass', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.38, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.0 }));
   const specs: { pos: THREE.Vector3; s: number; liquid: number; kind: number; yaw: number }[] = [];
   const specKinds = [
     merge(new THREE.SphereGeometry(0.3, 16, 12), new THREE.SphereGeometry(0.16, 12, 8).translate(0, 0, 0.2), new THREE.CylinderGeometry(0.05, 0.02, 0.4, 6).rotateX(Math.PI / 2).translate(0, 0, -0.38)), // an eye with its stalk
@@ -173,8 +173,7 @@ export function buildApothecaryInterior(kit: Kit, rng: SeededRandom, doorLeaves:
     const cb = new GeometryBucket();
     const L = u1 - u0, H = 0.95, D = 0.5;
     const tex = drawerTexture(3);
-    tex.repeat.set(L / 1.0, H / 1.0);
-    const front = M.memo('ap-drawers', () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: 0xffd8a0, emissiveMap: tex, emissiveIntensity: 0.16 }));
+    const front = M.memo('ap-drawers', () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: 0xffd8a0, emissiveMap: tex, emissiveIntensity: 0.08 }));
     cb.box(darkOak, L, H, D, 0.012, { x: u0 + L / 2, y: FL + H / 2, z: D / 2 });
     const fg = tiledPlane(L - 0.06, H - 0.12, 1.0);
     cb.add(front, fg, new THREE.Matrix4().makeTranslation(u0 + L / 2, FL + H / 2 + 0.01, D + 0.002));
@@ -454,7 +453,7 @@ export function buildApothecaryInterior(kit: Kit, rng: SeededRandom, doorLeaves:
     let ci = 0, t0 = -10;
     const from = C(palette[0]), to = C(palette[0]), cur = C(palette[0]);
     const colAttr = (steam.object as THREE.Points).geometry.getAttribute('color') as THREE.BufferAttribute;
-    const m4 = new THREE.Matrix4(), seeds = Array.from({ length: NB }, (_, i) => [rng.range(0, 1), rng.range(0, 6.28), rng.range(0.05, 0.28)]);
+    const m4 = new THREE.Matrix4(), seeds = Array.from({ length: NB }, () => [rng.range(0, 1), rng.range(0, 6.28), rng.range(0.05, 0.28)]);
     room.tick((_dt, t) => {
       const k = room.now - t0;
       const boil = k > 0 && k < 4 ? 1 - k / 4 : 0;
