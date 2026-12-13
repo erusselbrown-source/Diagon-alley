@@ -262,7 +262,7 @@ function shaftTexture(): THREE.CanvasTexture {
     const u = x / (W - 1), v = 1 - y / (H - 1);
     const edge = Math.sin(Math.PI * u) ** 1.6;
     const along = Math.pow(v, 0.7) * (0.35 + 0.65 * smooth((1 - v) * 6)) ;
-    const streak = 0.8 + 0.2 * Math.sin(u * 37.0 + 1.3) * Math.sin(u * 13.0);
+    const streak = 1;
     const k = Math.max(0, Math.min(1, edge * along * streak));
     const i = (y * W + x) * 4;
     img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(255 * k); img.data[i + 3] = 255;
@@ -409,14 +409,14 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
   const brass = M.get('brass'), iron = M.get('iron'), leather = M.get('leather');
   const shelfWood = M.tinted('oak', 0xa06a48, 'olli-shelf');
   const darkWood = M.tinted('oak', 0x7a5640, 'olli-dark');
-  const counterWood = M.tinted('oak', 0xb07a50, 'olli-counter');
-  const plaster = M.tinted('plaster', 0xe2c49a, 'olli-plaster');
+  const counterWood = M.tinted('oak', 0xd09868, 'olli-counter');
+  const plaster = M.tinted('plaster', 0xc8a888, 'olli-plaster');
   const velvet = M.tinted('velvet', 0xd8b8e0, 'olli-velvet');
   const floorTex = floorboards('olli-floor');
   const floorMat = new THREE.MeshStandardMaterial({ map: floorTex.map, roughnessMap: floorTex.rough, roughness: 1, metalness: 0 });
   floorMat.name = 'olli-floor';
   const flat = (hex: number, rough = 0.7) => M.memo(`olli-flat-${hex}-${rough}`, () => new THREE.MeshStandardMaterial({ color: hex, roughness: rough })) as THREE.MeshStandardMaterial;
-  const gold = M.memo('olli-gold', () => new THREE.MeshStandardMaterial({ color: 0xffc640, metalness: 1, roughness: 0.25, emissive: 0x6a4200, emissiveIntensity: 0.6 }));
+  const gold = M.memo('olli-gold', () => new THREE.MeshStandardMaterial({ color: 0xffc640, metalness: 1, roughness: 0.28, emissive: 0x6a4200, emissiveIntensity: 0.22 }));
   const paperWhite = flat(0xf4eee2, 0.9);
   const boxBase = M.memo('olli-box-base', () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }));
   const boxMat = M.displayFrom('olli-box', boxBase, 0.1);
@@ -684,7 +684,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     put(flat(0x9a1a2a, 0.6), new THREE.BoxGeometry(0.008, 0.002, 0.24), 0.02, 0.05, 0.25);
     // inkwell + quill
     lb.add(flat(0x101418, 0.15), lathe([[0, 0], [0.04, 0], [0.045, 0.01], [0.042, 0.05], [0.018, 0.065], [0.02, 0.075], [0, 0.075]]), new THREE.Matrix4().makeTranslation(-0.3, ctTop, -3.98));
-    lb.add(paperWhite, new THREE.ConeGeometry(0.02, 0.3, 6).translate(0, 0.15, 0), new THREE.Matrix4().compose(V3(-0.3, ctTop + 0.06, -3.98), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.35, 0, 0.3)), V3(1, 1, 0.3)));
+    lb.add(flat(0xd8ccb8, 0.8), new THREE.ConeGeometry(0.016, 0.28, 6).translate(0, 0.14, 0), new THREE.Matrix4().compose(V3(-0.3, ctTop + 0.05, -3.98), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 0, 0.55)), V3(1, 1, 0.25)));
     staticG.add(lb.build('ledger'));
   }
 
@@ -738,7 +738,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTexture(), color: 0xffd8a0, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTexture(), color: 0xffd8a0, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     const shaft = new THREE.Mesh(g, shaftMat);
     shaft.name = 'light-shaft';
     shaft.renderOrder = 2;
@@ -747,7 +747,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     const pool = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2).scale(0.9, 1, 1.5), new THREE.MeshBasicMaterial({ map: dotTexture(), color: 0xffd8a0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     pool.position.set(end.x - 0.04, FL + 0.004, end.z + 0.08);
     group.add(pool);
-    tickers.push((_dt, t) => { shaftMat.opacity = 0.14 + 0.025 * Math.sin(t * 0.37) * Math.sin(t * 0.23 + 1); });
+    tickers.push((_dt, t) => { shaftMat.opacity = 0.09 + 0.02 * Math.sin(t * 0.37) * Math.sin(t * 0.23 + 1); });
   }
   // dust motes
   let motesExcite = 0;
@@ -767,7 +767,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
-    const mat = new THREE.PointsMaterial({ size: 0.022, sizeAttenuation: true, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const mat = new THREE.PointsMaterial({ size: 0.011, sizeAttenuation: true, map: dotTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const pts = new THREE.Points(g, mat);
     pts.name = 'dust-motes';
     pts.frustumCulled = false;
@@ -798,7 +798,7 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
         const inShaft = s > 0 && s < 4.6 ? Math.max(0, 1 - off / 0.42) : 0;
         const nearLamp = Math.max(0, 1 - q.distanceTo(lamp) / 1.4);
         const tw = 0.6 + 0.4 * Math.sin(t * 1.7 + k * 5);
-        const v = (0.08 + 1.1 * inShaft + 0.7 * nearLamp) * tw;
+        const v = (0.05 + 0.75 * inShaft + 0.5 * nearLamp) * tw;
         col[i * 3] = v * (1 + ex * 0.6); col[i * 3 + 1] = v * (0.84 + ex * 0.3); col[i * 3 + 2] = v * (0.62 - ex * 0.3);
       }
       g.attributes.position.needsUpdate = true;
@@ -843,8 +843,9 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     pivot.position.set(DX, by + 0.11, bz - 0.22);
     g.add(pivot);
     mesh(new THREE.TorusGeometry(0.012, 0.003, 6, 12), brass, pivot, 0, -0.012, 0);
-    mesh(lathe([[0, 0], [0.012, 0], [0.018, -0.01], [0.03, -0.04], [0.05, -0.085], [0.056, -0.1], [0.05, -0.1], [0, -0.1]].map(([r, y]) => [r, y - 0.02]), 24), brass, pivot);
-    const clapper = mesh(new THREE.SphereGeometry(0.012, 10, 8), iron, pivot, 0, -0.115, 0);
+    mesh(lathe([[0.05, -0.135], [0.068, -0.14], [0.064, -0.122], [0.044, -0.08], [0.026, -0.042], [0.016, -0.026], [0, -0.022]], 28), brass, pivot);
+    mesh(lathe([[0, -0.13], [0.058, -0.134], [0.04, -0.08], [0.02, -0.04], [0, -0.03]].reverse(), 20), flat(0x3a2a14, 0.5), pivot);
+    const clapper = mesh(new THREE.SphereGeometry(0.014, 10, 8), iron, pivot, 0, -0.13, 0);
     proxy(g, new THREE.SphereGeometry(0.13, 8, 6), DX, by - 0.02, bz - 0.2);
     bake(pivot, [clapper]);
     bake(g, [pivot]);
@@ -1133,7 +1134,8 @@ export function buildOllivandersInterior(kit: Kit, rng: SeededRandom, door: { x:
     const cx = 0.14, cz = -3.82;
     const cg = new GeometryBucket();
     cg.add(brass, new THREE.CylinderGeometry(0.045, 0.045, 0.028, 24), new THREE.Matrix4().makeTranslation(cx, ctTop + 0.014, cz));
-    cg.add(flat(0x3a1a12, 0.5), new THREE.CylinderGeometry(0.03, 0.03, 0.03, 20), new THREE.Matrix4().makeTranslation(cx, ctTop + 0.015, cz));
+    cg.add(leather, new THREE.CylinderGeometry(0.036, 0.036, 0.002, 20), new THREE.Matrix4().makeTranslation(cx, ctTop + 0.029, cz));
+    cg.add(brass, new THREE.CylinderGeometry(0.008, 0.008, 0.012, 10), new THREE.Matrix4().makeTranslation(cx, ctTop + 0.034, cz));
     cg.add(brass, new THREE.BoxGeometry(0.02, 0.016, 0.012), new THREE.Matrix4().makeTranslation(cx, ctTop + 0.014, cz + 0.046));
     staticG.add(cg.build('tape-case'));
     const g = dyn('tape');
