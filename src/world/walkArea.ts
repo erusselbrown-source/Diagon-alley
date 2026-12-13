@@ -147,7 +147,9 @@ export function createWalkArea(o: WalkAreaOptions): WalkArea {
       const walk = r.doorOpen() ? [...r.spec.rects, ...r.spec.doorRects] : r.spec.rects;
       const inside = (px: number, pz: number) => walk.some((q) => inRect(q, px, pz));
       if (!inside(lx, lz)) continue;
-      if (!(inside(lx + m, lz) && inside(lx - m, lz) && inside(lx, lz + m) && inside(lx, lz - m))) return null;
+      // Body doesn't fit: let the other areas decide (outside the door that's the street or a
+      // portico; inside the room `sample` still refuses it via roomIndex).
+      if (!(inside(lx + m, lz) && inside(lx - m, lz) && inside(lx, lz + m) && inside(lx, lz - m))) continue;
       if (solidOnly) return r.y0 + r.spec.floor; // furniture isn't a wall for spells (interactables are ray-tested exactly)
       if (r.spec.blockers.some((q) => inRect(q, lx, lz, m))) return null;
       if (r.spec.circles.some((c) => (c.x - lx) ** 2 + (c.z - lz) ** 2 < (c.r + m) ** 2)) return null;
