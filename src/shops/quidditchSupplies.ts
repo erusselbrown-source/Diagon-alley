@@ -261,7 +261,6 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
     const animators: Animator[] = [];
     built.displays.forEach((d) => animators.push(...dressWindow(kit, d, 'quidditch', rng, { floatingBroom: d.kind === 'bay', glow: 0xffc070 })));
     const bay = built.displays.find((d) => d.kind === 'bay')!;
-    const bayX = bay.anchor.parent!.position.x;
     {
       // Team hangings in front of the diorama's back shelving: colour instead of a wall of dark balls.
       const { halfWidth, interiorDepth, height } = bay.bay.displaySize;
@@ -273,9 +272,10 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
       bay.anchor.add(wall);
     }
 
-    // ---- Striped awning over the shopfront, mounted above the fascia so the lettering stays clear ----
-    const aw = awning(kit, 4.5, 1.0, 0.42, 'BROOMS · BALLS · TEAM ROBES');
-    aw.position.set(bayX, 0.98, 0.04);
+    // ---- Striped awning over the shopfront, mounted above the fascia ----
+    // full-width, and its valance carries the shop's name (from the pavement the canvas hides the fascia)
+    const aw = awning(kit, W - 0.24, 1.0, 0.42, 'QUALITY QUIDDITCH SUPPLIES');
+    aw.position.set(0, 0.98, 0.04);
     g1.add(aw);
 
     // ---- Bunting of team pennants across the first floor ----

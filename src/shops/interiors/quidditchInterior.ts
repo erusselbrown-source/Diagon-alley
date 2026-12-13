@@ -167,7 +167,7 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
   const ceilMat = new THREE.MeshStandardMaterial({ map: plasterTexture('qq-ceiling', '#f4e2bc'), roughness: 0.9, emissive: 0x5a3a18, emissiveIntensity: 0.22 });
   ceilMat.name = 'qq-ceiling';
   const gold = M.memo('qq-gold', () => new THREE.MeshStandardMaterial({ color: 0xffc640, metalness: 1, roughness: 0.22, emissive: 0x6a4200, emissiveIntensity: 0.55 }));
-  const glassMat = M.memo('qq-glass', () => new THREE.MeshStandardMaterial({ color: 0xf0f8ff, roughness: 0.03, transparent: true, opacity: 0.16, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide }));
+  const glassMat = M.memo('qq-glass', () => new THREE.MeshStandardMaterial({ color: 0xf0f8ff, roughness: 0.03, transparent: true, opacity: 0.08, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide }));
   const handleMat = M.memo('qq-handle', () => { const m = oak.clone(); m.name = 'qq-handle'; m.color.setRGB(0.62, 0.36, 0.2); m.roughness = 0.2; return m; }) as THREE.MeshStandardMaterial;
   const twigMat = M.memo('qq-twig', () => new THREE.MeshStandardMaterial({ map: twigTexture(), roughness: 0.85, side: THREE.DoubleSide, emissive: 0x3a2008, emissiveIntensity: 0.2 }));
   const flat = (hex: number, rough = 0.6) => M.memo(`qq-flat-${hex}-${rough}`, () => new THREE.MeshStandardMaterial({ color: hex, roughness: rough })) as THREE.MeshStandardMaterial;
@@ -479,8 +479,8 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
   {
     const sb = new GeometryBucket();
     sb.add(honey, lathe([[0, 0], [0.5, 0], [0.52, 0.04], [0.48, 0.1], [0.44, 0.12], [0.42, 0.75], [0.46, 0.8], [0.5, 0.84], [0, 0.84]], 8), new THREE.Matrix4().makeRotationY(Math.PI / 8).setPosition(SCX, FL, SCZ));
-    sb.add(velvet, new THREE.CylinderGeometry(0.45, 0.47, 0.06, 8), new THREE.Matrix4().makeRotationY(Math.PI / 8).setPosition(SCX, FL + 0.87, SCZ));
-    sb.add(gold, new THREE.TorusGeometry(0.43, 0.012, 6, 40).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(SCX, FL + 0.9, SCZ));
+    sb.add(velvet, new THREE.CylinderGeometry(0.47, 0.48, 0.06, 8), new THREE.Matrix4().makeRotationY(Math.PI / 8).setPosition(SCX, FL + 0.87, SCZ));
+    sb.add(gold, new THREE.TorusGeometry(0.432, 0.012, 6, 40).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(SCX, FL + 0.9, SCZ));
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; sb.add(gold, new THREE.SphereGeometry(0.02, 8, 6), new THREE.Matrix4().makeTranslation(SCX + Math.cos(a) * 0.43, FL + 0.45, SCZ + Math.sin(a) * 0.43)); }
     staticG.add(sb.build('showcase-plinth'));
     const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.14), signMat('star', ['THE COMET-TAIL X', 'fastest in the shop'], { w: 400, h: 156, ground: '#2a1a08', ink: '#ffd76a', accent: '#ffd76a', italicLast: true }));
@@ -490,23 +490,23 @@ export function buildQuidditchInterior(kit: Kit, rng: SeededRandom, o: Quidditch
     const glass = new THREE.Group();
     glass.position.set(SCX, FL + 0.9, SCZ);
     group.add(glass);
-    glass.add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 1.0, 32, 1, true).translate(0, 0.5, 0), glassMat));
-    glass.add(new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.0, 0), glassMat));
-    glass.add(new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.012, 6, 40).rotateX(Math.PI / 2).translate(0, 1.0, 0), brass));
-    glass.add(new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8).translate(0, 1.42, 0), gold));
+    glass.add(new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 1.0, 32, 1, true).translate(0, 0.5, 0), glassMat));
+    glass.add(new THREE.Mesh(new THREE.SphereGeometry(0.43, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.0, 0), glassMat));
+    glass.add(new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.012, 6, 40).rotateX(Math.PI / 2).translate(0, 1.0, 0), brass));
+    glass.add(new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8).translate(0, 1.45, 0), gold));
     // the broom itself
     const holder = new THREE.Group();
     holder.position.set(SCX, FL + 1.38, SCZ);
     group.add(holder);
     const hero = new THREE.Group();
     holder.add(hero);
-    const heroHandle = M.memo('qq-hero-handle', () => { const m = handleMat.clone(); m.name = 'qq-hero-handle'; m.color.setRGB(0.5, 0.22, 0.1); m.roughness = 0.12; m.emissive = new THREE.Color(0.6, 0.3, 0.12); m.emissiveMap = m.map; m.emissiveIntensity = 0.35; return m; });
-    // centre the broom (tail tip −1.145 … handle tip 1.3) so it spins clear of the 0.4 m dome
+    const heroHandle = M.memo('qq-hero-handle', () => { const m = handleMat.clone(); m.name = 'qq-hero-handle'; m.color.setRGB(0.5, 0.22, 0.1); m.roughness = 0.12; m.emissive = new THREE.Color(0.6, 0.3, 0.12); m.emissiveMap = m.map; m.emissiveIntensity = 0.6; return m; });
+    // centre the broom (tail tip −1.145 … handle tip 1.3) so it spins clear of the 0.43 m dome
     const heroInner = new THREE.Group();
     heroInner.position.x = -0.0775;
     heroInner.add(new THREE.Mesh(bp.handle, heroHandle), new THREE.Mesh(bp.tail, twigMat), new THREE.Mesh(bp.brass, gold));
     hero.add(heroInner);
-    hero.scale.setScalar(0.3);
+    hero.scale.setScalar(0.33);
     hero.rotation.y = 0.5;
     const prox = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.5, 12).translate(0, 0.75, 0), new THREE.MeshBasicMaterial({ visible: false }));
     prox.position.set(SCX, FL + 0.84, SCZ);

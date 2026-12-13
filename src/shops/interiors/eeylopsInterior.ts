@@ -81,7 +81,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
 
   // ---- Materials ---------------------------------------------------------------------
   const oak = M.get('oak'), brass = M.get('brass'), iron = M.get('iron');
-  const darkOak = M.tinted('oak', 0x8a6448, 'eey-dark-oak');
+  const darkOak = M.tinted('oak', 0xb48a62, 'eey-dark-oak');
   const beamOak = M.tinted('oak', 0x9a7050, 'eey-beam');
   const green = M.tinted('paint-emerald', 0xcfe8cf, 'eey-green');
   const floorMat = new THREE.MeshStandardMaterial({ map: plankTexture('eey-floor', { base: [150, 98, 56] }), roughness: 0.78 });
@@ -93,6 +93,7 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
   const glassMat = M.memo('eey-glass', () => new THREE.MeshStandardMaterial({ color: 0xfff4e0, roughness: 0.05, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }));
   const flat = (hex: number, rough = 0.7) => M.memo(`eey-flat-${hex}-${rough}`, () => new THREE.MeshStandardMaterial({ color: hex, roughness: rough })) as THREE.MeshStandardMaterial;
   const lampGlow = M.glow(0xffb45a, 2.6);
+  const haloMat = M.memo('eey-lantern-halo', () => new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
   const gold = M.memo('eey-gold', () => new THREE.MeshStandardMaterial({ color: 0xffc640, metalness: 1, roughness: 0.25, emissive: 0x6a4200, emissiveIntensity: 0.6 }));
   const signMat = (key: string, lines: string[], so: Parameters<typeof signTexture>[1] = {}) => M.memo(`eey-sign-${key}`, () => {
     const t = signTexture(lines, so);
@@ -526,6 +527,10 @@ export function buildEeylopsInterior(kit: Kit, rng: SeededRandom, o: EeylopsRoom
       g.add(glass);
       const flame = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8).scale(1, 1.7, 1).translate(0, 0.1, 0), lampGlow);
       g.add(flame);
+      // warm halo filling the glass chimney so the lantern reads lit from any angle
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10).scale(1, 1.3, 1).translate(0, 0.13, 0), haloMat);
+      halo.renderOrder = 2;
+      g.add(halo);
       tickers.push((_dt, t) => { flame.scale.set(1, 0.9 + 0.12 * Math.sin(t * 13 + i * 2) * Math.sin(t * 7.3 + i), 1); });
       const flick = (t: number) => (0.92 + 0.08 * Math.sin(t * 11 + i) * Math.sin(t * 4.3 + i * 2)) * lampLevel;
       lights.push({ position: p.clone().add(V3(0, 0.1, 0)), color: C(0xffb468), distance: i === 2 ? 4 : 6.5, decay: 1.5, intensity: () => (i === 2 ? 2.2 : 4.2) * flick(now) });
