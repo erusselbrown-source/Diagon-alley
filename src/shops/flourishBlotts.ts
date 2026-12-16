@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildBayWindow, buildHangingSign, buildTownhouse, mergeStatic, normalizeForMerge, planShopfront } from '../architecture/kit';
+import { buildBayWindow, buildHangingSign, buildShell, buildTownhouse, hasShell, mergeStatic, normalizeForMerge, planShopfront, type Animator, type Kit } from '../architecture/kit';
 import { bookTower } from '../props/displays';
 import { dressWindow } from '../props/dioramas';
 import { buildFlourishBlottsInterior } from './interiors/flourishBlottsInterior';
@@ -18,6 +18,7 @@ export const FLOURISH_BLOTTS: ShopModule = {
   frontage: 7.6,
   depth: 8.5,
   build({ kit }) {
+    if (hasShell('flourish-blotts')) return buildFromShell(kit);
     const rng = kit.useRng('flourish-blotts');
     const M = kit.mats;
     const w = 7.6;
@@ -65,26 +66,7 @@ export const FLOURISH_BLOTTS: ShopModule = {
     });
 
     // Hanging brass open-book sign
-    const brass = M.get('brass');
-    const pages: THREE.BufferGeometry[] = [];
-    for (const sx of [-1, 1]) {
-      const cover = new THREE.BoxGeometry(0.03, 0.46, 0.34).translate(0, 0, 0.17);
-      cover.rotateY(sx * 0.55);
-      pages.push(normalizeForMerge(cover));
-      for (let k = 0; k < 4; k++) {
-        const pg = new THREE.BoxGeometry(0.012, 0.42, 0.3).translate(0, 0, 0.16);
-        pg.rotateY(sx * (0.45 - k * 0.09)).translate(sx * 0.015 * k, 0, 0);
-        pages.push(normalizeForMerge(pg));
-      }
-    }
-    pages.push(normalizeForMerge(new THREE.CylinderGeometry(0.03, 0.03, 0.46, 10)));
-    const book = new THREE.Mesh(mergeGeometries(pages)!, brass);
-    book.rotation.y = Math.PI / 2; // spine toward the wall, pages open along the street
-    book.position.y = -0.3;
-    book.castShadow = true;
-    const body = new THREE.Group();
-    body.add(book);
-    const sign = buildHangingSign(kit, { armLength: 1.25, body, length: 0.6 });
+    const sign = openBookSign(kit);
     sign.group.position.set(-w / 2 + 0.45, 1.35, 0.02);
     house.storeys[1].add(sign.group);
 
@@ -96,3 +78,69 @@ export const FLOURISH_BLOTTS: ShopModule = {
     return { group: house.group, doors: built.doors, animators: [sign, ...animators], interior };
   },
 };
+
+/** Hanging brass open-book sign on a wrought-iron bracket. */
+function openBookSign(kit: Kit) {
+  const brass = kit.mats.get('brass');
+  const pages: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) {
+    const cover = new THREE.BoxGeometry(0.03, 0.46, 0.34).translate(0, 0, 0.17);
+    cover.rotateY(sx * 0.55);
+    pages.push(normalizeForMerge(cover));
+    for (let k = 0; k < 4; k++) {
+      const pg = new THREE.BoxGeometry(0.012, 0.42, 0.3).translate(0, 0, 0.16);
+      pg.rotateY(sx * (0.45 - k * 0.09)).translate(sx * 0.015 * k, 0, 0);
+      pages.push(normalizeForMerge(pg));
+    }
+  }
+  pages.push(normalizeForMerge(new THREE.CylinderGeometry(0.03, 0.03, 0.46, 10)));
+  const book = new THREE.Mesh(mergeGeometries(pages)!, brass);
+  book.rotation.y = Math.PI / 2; // spine toward the wall, pages open along the street
+  book.position.y = -0.3;
+  book.castShadow = true;
+  const body = new THREE.Group();
+  body.add(book);
+  return buildHangingSign(kit, { armLength: 1.25, body, length: 0.6 });
+}
+
+/**
+ * Blender-modelled exterior (tools/blender/buildings/flourish-blotts.py): a bottle-green
+ * double-bowed shopfront on book-stack consoles, brick and sandstone storeys with twin
+ * oriels, and a scrolled stone gable crowned by an open-book finial.
+ */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('flourish-blotts');
+  const shell = buildShell(kit, 'flourish-blotts', {
+    fascias: [
+      { text: 'Flourish and Blotts', sub: 'Booksellers & Purveyors of Rare Volumes', style: 'gold', ground: '#0d2418', wear: 0.18 },
+      { text: 'BOOKSELLERS', style: 'gold', ground: '#3a2a1a', wear: 0.4 },
+    ],
+    doorLeaf: kit.mats.get('paint-emerald'),
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+  const animators: Animator[] = [...shell.animators];
+  const [g0, g1, u0, u1] = shell.displays;
+  // Ground bows: towering shelves, crooked stacks, a levitating book in each.
+  for (const d of [g0, g1]) if (d) animators.push(...dressWindow(kit, d, 'books', rng, { levitatingBooks: 1 }));
+  // Upper oriels: book towers in front of shelves; the third levitating book drifts in the left one.
+  [u0, u1].forEach((d, bi) => {
+    if (!d) return;
+    const hw = d.bay.displaySize.halfWidth;
+    for (let i = 0; i < 6; i++) {
+      const x = -hw + 0.2 + (i * (hw * 2 - 0.4)) / 5;
+      bookTower(kit, d.anchor, x, rng.range(-0.05, 0.25), rng.range(0.8, 1.7), rng, 0.04);
+    }
+    animators.push(...dressWindow(kit, d, 'books', rng, { noFront: true, levitatingBooks: bi === 0 ? 1 : 0 }));
+  });
+  const sign = openBookSign(kit);
+  const br = shell.anchors.get('bracket.0');
+  sign.group.position.copy(br?.position ?? new THREE.Vector3(-3.6, 5.5, 0.1));
+  group.add(sign.group);
+  animators.push(sign);
+
+  const interior = buildFlourishBlottsInterior(kit, kit.useRng('flourish-blotts-interior'), shell.doors[0]?.leaves ?? []);
+  group.add(interior.group);
+  mergeStatic(group, 'flourish-blotts-static');
+  return { group, doors: shell.doors, animators, interior };
+}

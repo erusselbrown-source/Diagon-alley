@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildHangingSign, buildTownhouse, mergeStatic, normalizeForMerge, planShopfront, type Kit } from '../architecture/kit';
+import { buildHangingSign, buildShell, buildTownhouse, hasShell, mergeStatic, normalizeForMerge, planShopfront, type Kit } from '../architecture/kit';
 import { trunkStack } from '../props/displays';
 import { dressWindow } from '../props/dioramas';
 import { STEP_TREAD } from '../architecture/stoops';
@@ -79,6 +79,7 @@ export const WISEACRES: ShopModule = {
   frontage: 6.6,
   depth: 8,
   build({ kit }) {
+    if (hasShell('wiseacres')) return buildFromShell(kit);
     const rng = kit.useRng('wiseacres');
     const M = kit.mats;
     const w = 6.6;
@@ -131,3 +132,45 @@ export const WISEACRES: ShopModule = {
     return { group: house.group, doors: built.doors, animators: [{ update: (_dt, t) => arm.spin(t) }] };
   },
 };
+
+/**
+ * Blender-modelled exterior (tools/blender/buildings/wiseacres.py): emerald shopfront with a
+ * brass-barred window, rose-brick storeys and an octagonal observatory turret whose copper
+ * dome has a telescope poking out of its slit.
+ */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('wiseacres');
+  const M = kit.mats;
+  const shell = buildShell(kit, 'wiseacres', {
+    fascias: [{ text: "Wiseacre's Wizarding Equipment", sub: 'Telescopes · Sneakoscopes · Brass Scales · Trunks', style: 'gold', ground: '#0f2a1c', wear: 0.3 }],
+    doorLeaf: M.get('paint-emerald'),
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+
+  // Brass instruments and trunks in the window
+  const k = instrumentKinds(kit);
+  const disp = shell.displays[0];
+  for (let i = 0; i < 5; i++) {
+    const x = -1.5 + i * 0.75;
+    kit.instances.put(i % 2 ? k.globe : k.telescope, disp.anchor, { x, y: 0, z: -0.25 + rng.range(-0.1, 0.1) }, new THREE.Euler(0, rng.range(-0.8, 0.8), 0), { x: 1.1, y: 1.1, z: 1.1 }, new THREE.Color(1, 0.9, 0.7));
+  }
+  trunkStack(kit, disp.anchor, 1.2, 0, -0.6, 2, rng, 0.6);
+  const animators = [...shell.animators, ...dressWindow(kit, disp, 'curios', rng, { noFront: true, glow: 0xffc27a })];
+
+  // Trunks stacked on the pavement and the stoop beside the door
+  const door = shell.doors[0];
+  const steps = Math.round(door.floor / 0.16);
+  trunkStack(kit, group, door.x - 0.95, 0, 0.45, 3, rng, 0.85);
+  trunkStack(kit, group, door.x + 0.72, steps * 0.16, STEP_TREAD * 0.5, 1, rng, 0.6);
+
+  // Rotating armillary sphere on a wrought-iron bracket
+  const arm = armillary(kit);
+  const sign = buildHangingSign(kit, { armLength: 1.3, body: arm.group, rigid: true });
+  sign.group.position.copy(shell.anchors.get('bracket.0')?.position ?? new THREE.Vector3(2.9, 5.5, 0.05));
+  group.add(sign.group);
+  animators.push({ update: (_dt, t) => arm.spin(t) });
+
+  mergeStatic(group, 'wiseacres-static');
+  return { group, doors: shell.doors, animators };
+}

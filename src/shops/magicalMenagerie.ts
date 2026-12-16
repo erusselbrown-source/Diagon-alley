@@ -6,7 +6,8 @@
  * the double doors (interiors/menagerieInterior.ts).
  */
 import * as THREE from 'three';
-import { GeometryBucket, buildHangingSign, buildTownhouse, mergeStatic, planShopfront, type Animator, type Kit } from '../architecture/kit';
+import { GeometryBucket, buildHangingSign, buildShell, buildTownhouse, hasShell, mergeStatic, planShopfront, type Animator, type Kit } from '../architecture/kit';
+import type { SeededRandom } from '../core/random';
 import { dressWindow } from '../props/dioramas';
 import { buildMenagerieInterior } from './interiors/menagerieInterior';
 import { fuzzBall } from './interiors/roomKit';
@@ -45,6 +46,7 @@ export const MAGICAL_MENAGERIE: ShopModule = {
   frontage: W,
   depth: DEPTH,
   build({ kit }) {
+    if (hasShell('magical-menagerie')) return buildFromShell(kit);
     const rng = kit.useRng('menagerie');
     const M = kit.mats;
     const mustard = M.tinted('paint-mustard', 0xf2c040, 'mm-mustard');
@@ -71,19 +73,7 @@ export const MAGICAL_MENAGERIE: ShopModule = {
     const animators: Animator[] = [];
 
     // ---- Bow windows: menagerie dressing, a hanging birdcage and a heap of puffballs ---------------
-    if (!kit.instances.has('mm:puff')) kit.instances.define('mm:puff', fuzzBall(0.07, 2.3, 2), M.display('plaster', 0.7), false);
-    built.displays.forEach((d, i) => {
-      animators.push(...dressWindow(kit, d, 'menagerie', rng, { glow: 0xffd098 }));
-      const { height } = d.bay.displaySize;
-      const bc = birdcage(kit, gold, i ? 0x60c8ff : 0xffd030);
-      bc.position.set(i ? -0.3 : 0.3, height - 0.02, -0.35);
-      d.anchor.add(bc);
-      const cols = [0xc070ff, 0xff7ac8, 0xa060f0, 0xff9ae0];
-      for (let k = 0; k < 5; k++) {
-        const x = (i ? 0.35 : -0.35) + (k % 3) * 0.12 - 0.12, z = -0.12 + Math.floor(k / 3) * -0.12, y = 0.07 + (k > 2 ? 0.0 : 0);
-        kit.instances.put('mm:puff', d.anchor, { x, y, z }, new THREE.Euler(0, rng.range(0, 6), 0), { x: 1, y: 0.92, z: 1 }, new THREE.Color(cols[k % cols.length]));
-      }
-    });
+    built.displays.forEach((d, i) => dressBow(kit, rng, d, i, gold, animators));
 
     // ---- Upper floor: emerald shutters, window boxes, a ginger cat dozing among the flowers ---------
     if (!kit.instances.has('mm:flower')) {
@@ -118,17 +108,9 @@ export const MAGICAL_MENAGERIE: ShopModule = {
     g1.add(sh.build('shutters'));
     // the cat in the right window box (simple, warm and static)
     {
-      const cx = W / 4, y = 0.8 - 0.05, fur = M.memo('mm-cat', () => new THREE.MeshStandardMaterial({ color: 0xf09040, roughness: 0.7, emissive: 0xc05a10, emissiveIntensity: 0.25 }));
-      const cream = M.memo('mm-cat-bib', () => new THREE.MeshStandardMaterial({ color: 0xfff0e0, roughness: 0.7, emissive: 0x806050, emissiveIntensity: 0.2 }));
-      const cb = new GeometryBucket();
-      cb.add(fur, new THREE.SphereGeometry(0.13, 20, 14).scale(1.35, 0.68, 0.85), new THREE.Matrix4().makeTranslation(cx, y + 0.085, 0.18));
-      cb.add(fur, new THREE.SphereGeometry(0.085, 18, 14), new THREE.Matrix4().makeTranslation(cx + 0.17, y + 0.15, 0.22));
-      for (const s of [-1, 1]) cb.add(fur, new THREE.ConeGeometry(0.03, 0.07, 10), new THREE.Matrix4().makeRotationZ(s * 0.3).setPosition(cx + 0.17 + s * 0.048, y + 0.225, 0.22));
-      cb.add(cream, new THREE.SphereGeometry(0.03, 12, 8), new THREE.Matrix4().makeTranslation(cx + 0.18, y + 0.125, 0.29));
-      const tail = new THREE.CatmullRomCurve3([new THREE.Vector3(cx - 0.15, y + 0.06, 0.18), new THREE.Vector3(cx - 0.24, y + 0.05, 0.3), new THREE.Vector3(cx - 0.26, y - 0.05, 0.345), new THREE.Vector3(cx - 0.25, y - 0.3, 0.345)]);
-      cb.add(fur, new THREE.TubeGeometry(tail, 16, 0.022, 8, false));
-      cb.add(fur, new THREE.SphereGeometry(0.022, 10, 8), new THREE.Matrix4().makeTranslation(cx - 0.25, y - 0.3, 0.345));
-      g1.add(cb.build('window-cat'));
+      const cat = windowCat(kit);
+      cat.position.set(W / 4, 0.75, 0.17);
+      g1.add(cat);
     }
 
     // ---- Hanging sign: a gilded birdcage ------------------------------------------------------------
@@ -150,3 +132,92 @@ export const MAGICAL_MENAGERIE: ShopModule = {
     return { group: house.group, doors: built.doors, animators, interior };
   },
 };
+
+function dressBow(kit: Kit, rng: SeededRandom, d: { anchor: THREE.Object3D; bay: { displaySize: { height: number } } } & Parameters<typeof dressWindow>[1], i: number, gold: THREE.Material, animators: Animator[]): void {
+  const M = kit.mats;
+  if (!kit.instances.has('mm:puff')) kit.instances.define('mm:puff', fuzzBall(0.07, 2.3, 2), M.display('plaster', 0.7), false);
+  animators.push(...dressWindow(kit, d, 'menagerie', rng, { glow: 0xffd098 }));
+  const { height } = d.bay.displaySize;
+  const bc = birdcage(kit, gold, i ? 0x60c8ff : 0xffd030);
+  bc.position.set(i ? -0.3 : 0.3, height - 0.02, -0.35);
+  d.anchor.add(bc);
+  const cols = [0xc070ff, 0xff7ac8, 0xa060f0, 0xff9ae0];
+  for (let k = 0; k < 5; k++) {
+    const x = (i ? 0.35 : -0.35) + (k % 3) * 0.12 - 0.12, z = -0.12 + Math.floor(k / 3) * -0.12, y = 0.07 + (k > 2 ? 0.0 : 0);
+    kit.instances.put('mm:puff', d.anchor, { x, y, z }, new THREE.Euler(0, rng.range(0, 6), 0), { x: 1, y: 0.92, z: 1 }, new THREE.Color(cols[k % cols.length]));
+  }
+}
+
+/** A ginger cat dozing in a window box (origin: the box's soil, centred). */
+function windowCat(kit: Kit): THREE.Object3D {
+  const M = kit.mats;
+  const fur = M.memo('mm-cat', () => new THREE.MeshStandardMaterial({ color: 0xf09040, roughness: 0.7, emissive: 0xc05a10, emissiveIntensity: 0.25 }));
+  const cream = M.memo('mm-cat-bib', () => new THREE.MeshStandardMaterial({ color: 0xfff0e0, roughness: 0.7, emissive: 0x806050, emissiveIntensity: 0.2 }));
+  const cb = new GeometryBucket();
+  cb.add(fur, new THREE.SphereGeometry(0.13, 20, 14).scale(1.35, 0.68, 0.85), new THREE.Matrix4().makeTranslation(0, 0.085, 0.01));
+  cb.add(fur, new THREE.SphereGeometry(0.085, 18, 14), new THREE.Matrix4().makeTranslation(0.17, 0.15, 0.05));
+  for (const s of [-1, 1]) cb.add(fur, new THREE.ConeGeometry(0.03, 0.07, 10), new THREE.Matrix4().makeRotationZ(s * 0.3).setPosition(0.17 + s * 0.048, 0.225, 0.05));
+  cb.add(cream, new THREE.SphereGeometry(0.03, 12, 8), new THREE.Matrix4().makeTranslation(0.18, 0.125, 0.12));
+  const tail = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.15, 0.06, 0.01), new THREE.Vector3(-0.24, 0.05, 0.13), new THREE.Vector3(-0.26, -0.05, 0.175), new THREE.Vector3(-0.25, -0.3, 0.175)]);
+  cb.add(fur, new THREE.TubeGeometry(tail, 16, 0.022, 8, false));
+  cb.add(fur, new THREE.SphereGeometry(0.022, 10, 8), new THREE.Matrix4().makeTranslation(-0.25, -0.3, 0.175));
+  return cb.build('window-cat');
+}
+
+/** Flowers and leaves in a window box (origin: the box's soil, centred). */
+function windowBoxPlants(kit: Kit, rng: SeededRandom, anchor: THREE.Object3D, ww: number, catGap: boolean): void {
+  const M = kit.mats;
+  if (!kit.instances.has('mm:flower')) {
+    kit.instances.define('mm:flower', new THREE.SphereGeometry(0.045, 8, 6).scale(1, 0.7, 1), M.display('plaster', 0.5), false);
+    kit.instances.define('mm:leaf', new THREE.IcosahedronGeometry(0.07, 0).scale(1.2, 0.7, 1), M.display('plaster', 0.15), false);
+  }
+  for (let k = 0; k < 11; k++) {
+    const x = -ww / 2 + 0.05 + (k / 10) * (ww - 0.1);
+    if (catGap && x > -0.25 && x < 0.3) continue; // room for the cat
+    kit.instances.put('mm:leaf', anchor, { x, y: 0.03 + rng.range(0, 0.03), z: rng.range(-0.06, 0.06) }, new THREE.Euler(0, rng.range(0, 6), 0), { x: 1, y: 1, z: 1 }, new THREE.Color(0.25, 0.5, 0.2));
+    kit.instances.put('mm:flower', anchor, { x: x + rng.range(-0.03, 0.03), y: 0.1, z: rng.range(-0.05, 0.05) }, new THREE.Euler(0, 0, 0), { x: 1, y: 1, z: 1 }, new THREE.Color(rng.pick([0xff5070, 0xffd040, 0xffffff, 0xff9a30])));
+  }
+}
+
+/**
+ * Blender-modelled exterior (tools/blender/buildings/magical-menagerie.py): a mustard
+ * shopfront on cat-head consoles, round windows, and a bell-cast pagoda roof on
+ * creature-headed brackets under an onion-domed aviary cupola.
+ */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('menagerie');
+  const M = kit.mats;
+  const gold = M.memo('mm-ext-gold', () => new THREE.MeshStandardMaterial({ color: 0xf2c04a, metalness: 1, roughness: 0.28, emissive: 0x4a3000, emissiveIntensity: 0.35 }));
+  const shell = buildShell(kit, 'magical-menagerie', {
+    fascias: [{ text: 'MAGICAL MENAGERIE', sub: 'Familiars · Pets · Curious Creatures', style: 'gold', ground: '#123a24', wear: 0.03 }],
+    doorLeaf: M.get('paint-emerald'), interior: 'plaster',
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+  const animators: Animator[] = [...shell.animators];
+  shell.displays.forEach((d, i) => dressBow(kit, rng, d, i, gold, animators));
+  for (let i = 0; i < 2; i++) {
+    const a = shell.anchors.get(`box.${i}`);
+    if (a) windowBoxPlants(kit, rng, a, (a.userData.width as number) ?? 1.1, i === 1);
+  }
+  const catAt = shell.anchors.get('cat.0');
+  if (catAt) {
+    const cat = windowCat(kit);
+    cat.position.copy(catAt.position);
+    group.add(cat);
+  }
+  const sign = buildHangingSign(kit, { armLength: 1.05, body: birdcage(kit, gold, 0xff6aa0, 0.5, 0.2), length: 0.65 });
+  sign.group.position.copy(shell.anchors.get('bracket.0')?.position ?? new THREE.Vector3(-W / 2 + 0.35, H0 + 0.3, 0.02));
+  group.add(sign.group);
+  animators.push(sign);
+
+  const door = shell.doors[0];
+  const interior = buildMenagerieInterior(kit, kit.useRng('menagerie-interior'), door?.leaves ?? [], {
+    XW: W / 2 - 0.3, ZB: -DEPTH + 0.3, ZP: -2.15, ZF: -0.3, DX: door?.x ?? 0, VX: 0.9, DW: 0.6, FL: FLOOR, CY: H0 - 0.18,
+  });
+  group.add(interior.group);
+  interior.lights.push({ position: new THREE.Vector3(0, H0 - 0.6, 0.9), color: new THREE.Color(0xffc890), distance: 6, decay: 1.5, intensity: () => 4 });
+  interior.lights.push({ position: new THREE.Vector3(0, FLOOR + 1.9, -0.6), color: new THREE.Color(0xffd0a0), distance: 4.5, decay: 1.6, intensity: () => 3.2 });
+  mergeStatic(group, 'menagerie-static');
+  return { group, doors: shell.doors, animators, interior };
+}
