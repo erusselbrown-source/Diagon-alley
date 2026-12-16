@@ -53,6 +53,11 @@ export async function preloadShells(onProgress?: (done: number, total: number) =
 
 export function hasShell(id: string): boolean { return shells.has(id); }
 
+/** Shell id for a shop name: "Florean Fortescue's Ice Cream Parlour" → "florean-fortescues-ice-cream-parlour". */
+export function shellId(name: string): string {
+  return name.toLowerCase().replace(/[’']/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 export interface ShellOptions {
   /** Fascia lettering, indexed by `fascia.N`. */
   fascias?: { text: string; sub?: string; style?: LetterStyle; ground?: string; wear?: number; italic?: boolean }[];

@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import {
-  GeometryBucket, buildBayWindow, buildHangingSign, buildTownhouse, chamferBox, mergeStatic, planShopfront,
+  GeometryBucket, buildBayWindow, buildHangingSign, buildShell, buildTownhouse, hasShell, shellId, chamferBox, mergeStatic, planShopfront,
   type Animator, type ChimneySpec, type Kit, type LetterStyle, type ShopfrontItem, type StoreySpec, type WallOpening,
 } from '../architecture/kit';
 import type { SeededRandom } from '../core/random';
@@ -59,6 +59,8 @@ export function createFiller(o: FillerOptions): ShopModule {
     frontage: o.frontage,
     depth: o.depth ?? 7.5,
     build({ kit }) {
+      const sid = shellId(name);
+      if (hasShell(sid)) return buildFillerShell(kit, o, name, sid);
       return buildFiller(kit, o, name);
     },
   };
@@ -82,6 +84,28 @@ function upperOpenings(rng: SeededRandom, w: number, h: number, style: Style, to
     openings.push({ kind, x: cx - wk / 2, y: y0 + rng.range(-0.05, 0.05), width: wk, height: hh + rng.range(-0.06, 0.04) });
   }
   return { openings, windows: openings.filter((o) => o.kind === 'window') };
+}
+
+/**
+ * Blender-modelled filler (tools/blender/buildings/<shellId(name)>.py): the shell
+ * carries the architecture; the trade supplies lettering, themed windows and signs.
+ * A `display.N` anchor may override the theme with its own `theme` prop.
+ */
+function buildFillerShell(kit: Kit, o: FillerOptions, name: string, sid: string): ShopBuild {
+  const rng = kit.useRng(o.seed);
+  const t = o.trade;
+  const ground = t.fascia[o.nameIndex] ?? t.fascia[0];
+  const shell = buildShell(kit, sid, {
+    fascias: [{ text: name.toUpperCase(), sub: t.sub, style: t.letter, ground }, { text: t.sign, style: t.letter, ground }],
+  });
+  const animators: Animator[] = [...shell.animators];
+  shell.displays.forEach((d, i) => animators.push(...dressWindow(kit, d, (d.theme as DisplayTheme | undefined) ?? t.theme, rng, {
+    floatingBroom: t.id === 'quidditch' && i === 0, glow: d.glow ? new THREE.Color(d.glow).getHex() : undefined,
+  })));
+  const group = new THREE.Group();
+  group.add(shell.group);
+  mergeStatic(group, `${o.seed}-static`);
+  return { group, doors: shell.doors, animators };
 }
 
 function buildFiller(kit: Kit, o: FillerOptions, name: string): ShopBuild {
