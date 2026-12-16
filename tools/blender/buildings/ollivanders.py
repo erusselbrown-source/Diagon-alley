@@ -149,6 +149,18 @@ def build():
     K.empty('hang.0', (hx - 0.32, -j1 - 0.05, z1 + 1.25), {'arm': 1.0, 'width': 0.62, 'height': 0.44, 'text': 'Wands', 'ground': '#121a34'})
     # lantern by the door
     K.empty('lamp.0', (hx - 0.14, -0.36, 2.62), {'color': '#ffb458', 'intensity': 2.4, 'distance': 6})
+    # the lantern itself: scrolled iron bracket, hexagonal brass cage, glowing glass and flame
+    lx, ly, lz = hx - 0.14, -0.36, 2.62
+    objs.append(K.tube('ol-lan-arm', K.bezier_path((lx, -0.02, lz + 0.42), (lx, -0.18, lz + 0.5), (lx, -0.36, lz + 0.46), (lx, ly, lz + 0.34)), 0.012, 'iron'))
+    objs.append(K.tube('ol-lan-strut', K.bezier_path((lx, -0.02, lz - 0.02), (lx, -0.14, lz + 0.14), (lx, -0.2, lz + 0.32), (lx, -0.26, lz + 0.44)), 0.009, 'iron'))
+    objs.append(K.box('ol-lan-plate', (0.1, 0.04, 0.18), (lx, -0.02, lz + 0.2), NAVY, bevel=0.01))
+    objs.append(K.lathe('ol-lan-cap', [(0.0, 0.34), (0.11, 0.17), (0.1, 0.15), (0.05, 0.25), (0.02, 0.33), (0.0, 0.36)], (lx, ly, lz), 'brass', segs=6))
+    objs.append(K.lathe('ol-lan-base', [(0.0, -0.17), (0.04, -0.2), (0.075, -0.15), (0.06, -0.12), (0.0, -0.12)], (lx, ly, lz), 'brass', segs=6))
+    objs.append(K.cylinder('ol-lan-glass', 0.068, 0.27, (lx, ly, lz + 0.015), 'glow:#ffb458:1.4', segs=6, r2=0.08, cap=False))
+    objs.append(K.lathe('ol-lan-flame', [(0.0, -0.05), (0.02, -0.02), (0.018, 0.02), (0.0, 0.06)], (lx, ly, lz), 'glow:#fff0c8:5', segs=8))
+    for i in range(6):
+        a = i / 6 * 2 * math.pi + math.pi / 6
+        objs.append(K.box(f'ol-lan-bar{i}', (0.012, 0.012, 0.29), (lx + math.cos(a) * 0.075, ly + math.sin(a) * 0.075, lz + 0.015), 'brass'))
 
     # ---- Character: the upper storeys lean forward and to the right, the first floor sags
     K.deform([o for o in K.bpy.context.scene.objects], K.lean_fn(G, z3 + 6, 0.22, -0.25, bulge=0.06, width=W))
