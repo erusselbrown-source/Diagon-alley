@@ -100,7 +100,7 @@ def build():
     K.tube('hoist-rope', [Vector((0, by - 0.13, bz - 0.22)), Vector((0, by - 0.13, z - 0.6))], 0.014, 'tint:oak:#b09060', segs=5)
     K.tube('hoist-rope2', [Vector((0, by + 0.13, bz - 0.22)), Vector((0, by + 0.13, z + 0.1)), Vector((0.12, yf - 0.05, z + 0.12))], 0.012,
            'tint:oak:#b09060', segs=5)
-    basket(0, by - 0.13, z - 0.95)
+    basket(0, by - 0.13, z - 0.5)
     cat_vane(0.0, yf - 0.3, z + 3.75)
     # chimneys
     h.chimney(1.4, 4.4, z + 1.6, z + 4.6, w=0.65, d=0.6, pots=2)

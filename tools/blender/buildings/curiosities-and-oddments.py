@@ -95,7 +95,8 @@ def build():
     roof = h.profile_roof('y', [(OX - gw / 2, gz), (OX, gpk), (OX + gw / 2, gz)], 'slate-tile', a0=gy, a1=gy + 3.2, front_ov=0.22,
                           ends=(PLASTER, None), barge='tint:oak:#5a4632', fret=True, front_openings=gops, front_base=gz, gutter=False,
                           finial=TIMBER)
-    h.window('gab-w', Win(OX, 0.3, 0.9, 0.72, cols=3, rows=2, frame=TIMBER, recess=0.08), gz, gy)
+    h.window('gab-w', Win(OX, 0.3, 0.9, 0.72, cols=3, rows=2, frame=TIMBER, recess=0.08, lit=None), gz, gy)
+    F.gable_room('gab-room', [(OX - gw / 2, gz), (OX + gw / 2, gz), (OX, gpk)], gy + 0.31, F.WARM, shrink=0.15)
     K.timber('gab-king', (OX, gy - 0.05, gz + 1.15), (OX, gy - 0.05, gpk - 0.15), 0.12, TIMBER)
     for sx in (-1, 1):
         K.timber(f'gab-post{sx}', (OX + sx * 0.62, gy - 0.05, gz + 0.1), (OX + sx * 0.62, gy - 0.05, gz + 0.62), 0.12, TIMBER)

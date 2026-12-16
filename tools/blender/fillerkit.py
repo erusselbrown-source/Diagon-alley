@@ -175,6 +175,46 @@ def outline_xlim(outline):
     return f
 
 
+def cage(name, x, y, z, r=0.17, h=0.4, mat='brass'):
+    """Domed birdcage hanging with its top at z."""
+    K.lathe(f'{name}-dome', [(r, 0), (r, 0.02), (r * 0.82, 0.1), (r * 0.4, 0.17), (0.02, 0.2), (0.0, 0.22)], (x, y, z - 0.22), mat, segs=12)
+    K.cylinder(f'{name}-base', r + 0.02, 0.04, (x, y, z - 0.22 - h), mat, segs=12)
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        K.box(f'{name}-bar{k}', (0.01, 0.01, h), (x + (r - 0.005) * math.cos(a), y + (r - 0.005) * math.sin(a), z - 0.22 - h / 2), mat)
+    K.lathe(f'{name}-ring', [(0.0, 0.0), (0.02, 0.0), (0.02, 0.06), (0.0, 0.06)], (x, y, z - 0.02), mat, segs=6)
+
+
+def owl(name, x, y, z, s=1.0, body='tint:oak:#8a6a48', face='tint:plaster:#e8dcc0', yaw=0.0):
+    """A perched owl (about 0.4 m tall at s = 1): egg body, facial disc, ear tufts, amber eyes."""
+    K.lathe(f'{name}-body', [(0.0, 0.0), (0.1 * s, 0.02 * s), (0.14 * s, 0.12 * s), (0.13 * s, 0.24 * s), (0.11 * s, 0.32 * s), (0.12 * s, 0.38 * s),
+                             (0.08 * s, 0.44 * s), (0.0, 0.46 * s)], (x, y, z), body, segs=8)
+    fy = y - 0.1 * s * math.cos(yaw)
+    fx = x + 0.1 * s * math.sin(yaw)
+    K.cylinder(f'{name}-face', 0.09 * s, 0.02, (fx, fy, z + 0.36 * s), face, segs=10, rot=(math.pi / 2, 0, -yaw))
+    for sx in (-1, 1):
+        ex = fx + sx * 0.04 * s * math.cos(yaw)
+        ey = fy - 0.012 + sx * 0.04 * s * math.sin(yaw)
+        K.cylinder(f'{name}-eye{sx}', 0.022 * s, 0.02, (ex, ey, z + 0.37 * s), 'glow:#ffb020:2', segs=6, rot=(math.pi / 2, 0, -yaw))
+        K.cylinder(f'{name}-ear{sx}', 0.03 * s, 0.1 * s, (x + sx * 0.07 * s * math.cos(yaw), y + sx * 0.07 * s * math.sin(yaw), z + 0.47 * s), body,
+                   segs=5, r2=0.0)
+    K.cylinder(f'{name}-beak', 0.015 * s, 0.05 * s, (fx, fy - 0.02, z + 0.33 * s), 'tint:brass:#806020', segs=4, r2=0.0, rot=(math.pi, 0, 0))
+
+
+def gable_room(name, outline, y, material, shrink=0.12, depth=0.35):
+    """Inside-out room shaped like a gable outline [(x, z)], just behind a gable wall at y
+    (so lit windows/holes in a gable never poke a box through the roof slopes)."""
+    cx = sum(p[0] for p in outline) / len(outline)
+    cz = sum(p[1] for p in outline) / len(outline)
+    pts = []
+    for (x, z) in outline:
+        d = Vector((x - cx, z - cz))
+        L = d.length
+        k = max(0.0, (L - shrink) / L) if L > 1e-6 else 0.0
+        pts.append((cx + (x - cx) * k, y, cz + (z - cz) * k))
+    return poly_slab(name, pts, (0, depth, 0), material)
+
+
 def lerp(a, b, t):
     return a + (b - a) * t
 
@@ -447,6 +487,8 @@ class House:
             elif k in ('bow', 'canted'):
                 it.setdefault('sill', 0.6)
                 openings.append(Opening(it['x'], it['sill'] + 0.02, it['w'] - 0.14, it['h'] + 0.06))
+            elif k == 'win':
+                openings.append(Opening(it['x'], it['sill'], it['w'], it['h'], arch=it.get('arch', 'flat'), rise=it.get('rise', 0.0)))
             elif k == 'flat':
                 it.setdefault('sill', 0.62)
                 openings.append(Opening(it['x'], it['sill'], it['w'], it['h'], arch=it.get('arch', 'flat'), rise=it.get('rise', 0.0)))
@@ -512,6 +554,9 @@ class House:
                 K.empty(f'display.{self.n_display}', (x, 0.08, it['sill']), {'halfWidth': info['halfWidth'], 'depth': info['depth'],
                         'interiorDepth': it.get('idepth', 1.5), 'height': it['h'], 'glow': it.get('glow', glow)})
                 self.n_display += 1
+            elif k == 'win':
+                self.window(f'gf-pw{x:.2f}', Win(x, it['sill'], w, it['h'], arch=it.get('arch', 'flat'), cols=it.get('cols', 2), rows=it.get('rows', 2),
+                                                 frame=it.get('frame', trim), architrave=it.get('architrave')), 0.0, 0.0)
             elif k == 'flat':
                 o = Opening(x, it['sill'], w, it['h'], arch=it.get('arch', 'flat'), rise=it.get('rise', 0.0))
                 K.window_joinery(f'gf-win{self.n_display}', o, it.get('frame', trim), cols=it.get('cols', 3), rows=it.get('rows', 3),
@@ -567,7 +612,8 @@ class House:
         z = self.z
         yf_prev = self.yf
         if jetty > 0:
-            j = K.jetty(f'j{z:.2f}', -self.hx, self.hx, z, jetty, jetty_mat or timber or self.timber) if bressumer else []
+            j = K.jetty(f'j{z:.2f}', -self.hx, self.hx, z, jetty, jetty_mat or timber or self.timber,
+                        n_joists=max(4, round(self.W / 0.55))) if bressumer else []
             # keep jetty parts within the frontage
             for o in j:
                 if o.dimensions.x > self.W:
