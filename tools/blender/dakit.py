@@ -34,7 +34,15 @@ from mathutils import Matrix, Vector
 # Scene / material helpers
 # ---------------------------------------------------------------------------
 
+# Optional economy knobs for box() bevels (None / 0 = original behaviour). A building script may
+# set them to save polygons; reset_scene() restores the defaults before every build.
+BOX_SEGMENTS: int | None = None   # force this many bevel segments on every bevelled box()
+MIN_BEVEL: float = 0.0            # bevels smaller than this are skipped (plain box)
+
+
 def reset_scene() -> None:
+    global BOX_SEGMENTS, MIN_BEVEL
+    BOX_SEGMENTS, MIN_BEVEL = None, 0.0
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for c in (bpy.data.meshes, bpy.data.materials, bpy.data.curves, bpy.data.objects):
         for b in list(c):
@@ -113,6 +121,10 @@ def box(name, size, loc, material, bevel=0.0, rot=(0, 0, 0), segments=2, coll=No
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
+    if BOX_SEGMENTS is not None and bevel > 0:
+        segments = BOX_SEGMENTS
+    if bevel < MIN_BEVEL:
+        bevel = 0.0
     if bevel > 0:
         bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(bevel, min(size) * 0.45), segments=segments,
                         profile=0.5, affect='EDGES', clamp_overlap=True)
