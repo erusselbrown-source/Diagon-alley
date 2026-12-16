@@ -46,7 +46,7 @@ export function buildForkTerraces(kit: Kit, layout: StreetLayout): ForkFraming {
           piece.group.matrixAutoUpdate = false;
           piece.group.matrix.copy(tr.matrix);
           for (const a of piece.anchors) {
-            if (a.kind !== 'smoke') continue;
+            if (a.kind !== 'smoke' || !a.name.endsWith('-0')) continue; // one plume per stack (smoke is fill-rate heavy)
             const o = new THREE.Object3D();
             o.position.copy(a.position);
             piece.group.add(o);

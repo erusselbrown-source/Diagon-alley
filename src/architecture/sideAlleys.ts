@@ -263,6 +263,7 @@ function buildKnockturnBuildings(layout: StreetLayout, kit: Kit): THREE.Group {
     const bx = a.position.x, by = -a.position.z, bz = a.position.y;
     warp(bx, by, bz, p);
     if (a.kind === 'smoke') {
+      if (!a.name.endsWith('-0')) continue; // one plume per stack
       const o = new THREE.Object3D();
       o.position.copy(p);
       group.add(o);

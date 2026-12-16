@@ -59,6 +59,10 @@ export function resolveStreetMaterial(mats: KitMaterials, name: string, override
     const [, hex, k] = name.split(':');
     return { mat: mats.glow(new THREE.Color(hex).getHex(), Number(k) || 3), ws: 0 };
   }
+  if (name.startsWith('interior:')) {
+    const hex = name.split(':')[1];
+    return { mat: mats.interior('oak', new THREE.Color(hex).getHex(), 0.6), ws: mats.worldSize('oak') };
+  }
   if (name === 'glass' || name === 'glass-shop') return { mat: mats.get('glass'), ws: 0 };
   if (name.startsWith('tint:')) {
     const [, id, hex] = name.split(':');
