@@ -22,6 +22,9 @@ import type { Beam } from './kit/timber';
 import { addTimberBeams } from './kit/roof';
 import { buildWall } from './kit/wall';
 import { createFrame, type StreetLayout } from './street';
+import type { Kit } from './kit/context';
+import { buildStreetPiece, hasStreetAsset } from './kit/streetAssets';
+import { letteringMaterial } from './kit/lettering';
 
 export const ARCH_DURATION = 3.5;
 /** Render layer used by the courtyard lantern's shadow camera. */
@@ -37,6 +40,8 @@ const SPRING = 2.75;
 const FLIGHT = 1.3;
 const COURT_DEPTH = 7.2;
 const FLOOR_Y = 0.15;
+/** Street face of the Blender gatehouse portal (just in front of where the vault lining ends). */
+const PORTAL_FACE = -1.51;
 
 export interface EntryArchway {
   group: THREE.Group;
@@ -100,7 +105,7 @@ const easeOutCubic = (x: number) => 1 - (1 - x) ** 3;
 
 // ---------------------------------------------------------------------------
 
-export function buildEntryArchway(layout: StreetLayout, lib: MaterialLibrary): EntryArchway {
+export function buildEntryArchway(layout: StreetLayout, lib: MaterialLibrary, kit?: Kit): EntryArchway {
   const rng = new SeededRandom('diagon-alley:archway');
   const group = new THREE.Group();
   group.name = 'leaky-cauldron-courtyard';
@@ -242,6 +247,27 @@ export function buildEntryArchway(layout: StreetLayout, lib: MaterialLibrary): E
   wallTrim.add(sandstone, extrudeProfile(PROFILES.coping(BD), WALL_HALF * 2 + 0.1, lib.recipe('sandstone').worldSize),
     new THREE.Matrix4().makeTranslation(-WALL_HALF - 0.05, COURSES * BH, 0));
   group.add(wallTrim.build('archway-coping'));
+
+  // ---- Street-side gatehouse portal (Blender: tools/blender/street/entry_arch.py) ----
+  // A deep brick arch around the passage: gauged voussoirs + keystone, rusticated quoins,
+  // pilasters, entablature, lettered tablet and two wall lanterns. Its soffit is exactly
+  // where the animated bricks re-lay themselves, so the lining completes the vault.
+  if (kit && hasStreetAsset('entry_arch')) {
+    const portal = buildStreetPiece(kit.mats, 'entry_arch', { brick: brickGrime });
+    portal.group.rotation.y = Math.PI; // asset faces +Z (street); the street is −Z here
+    portal.group.position.z = PORTAL_FACE;
+    for (const a of portal.anchors) {
+      if (a.kind !== 'fascia') continue;
+      const w = Number(a.props.width ?? 2.4), h = Number(a.props.height ?? 0.5);
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(w, h), letteringMaterial({
+        text: 'DIAGON ALLEY', aspect: w / h, ground: '#6b5a48', style: 'gold', wear: 0.45, seed: 'entry-arch-tablet',
+      }));
+      plate.position.copy(a.position).add(new THREE.Vector3(0, 0, 0.004));
+      plate.receiveShadow = true;
+      portal.group.add(plate);
+    }
+    group.add(portal.group);
+  }
 
   // ======================================================================
   // 2. Courtyard enclosure

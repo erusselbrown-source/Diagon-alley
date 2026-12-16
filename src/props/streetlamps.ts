@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SeededRandom } from '../core/random';
-import { normalizeForMerge, type Animator, type Kit } from '../architecture/kit';
+import { normalizeForMerge, streetGeometry, type Animator, type Kit } from '../architecture/kit';
 import { CURB_WIDTH, type StreetLayout } from '../architecture/street';
 import type { LightSource } from '../core/lighting';
 
@@ -141,9 +141,12 @@ export function buildStreetlamps(kit: Kit, layout: StreetLayout): Streetlamps {
   const M = kit.mats;
   const group = new THREE.Group();
   group.name = 'streetlamps';
-  const iron = new THREE.InstancedMesh(ironGeometry(), M.jitter('iron'), n);
+  // Blender-modelled post (tools/blender/street/streetlamp.py) when bundled; same lantern proportions.
+  const ironGeo = streetGeometry('streetlamp', 'iron', M.worldSize('iron')) ?? ironGeometry();
+  const glassGeo = streetGeometry('streetlamp', 'glass', 0) ?? glassGeometry();
+  const iron = new THREE.InstancedMesh(ironGeo, M.jitter('iron'), n);
   const glassMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: true });
-  const glass = new THREE.InstancedMesh(glassGeometry(), glassMat, n);
+  const glass = new THREE.InstancedMesh(glassGeo, glassMat, n);
   const mantle = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 12, 8).scale(1, 1.5, 1).translate(0, MANTLE_Y, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
   const coneGeo = new THREE.ConeGeometry(1.35, 3.4, 24, 1, true).translate(0, -1.7, 0).translate(0, MANTLE_Y - 0.05, 0);
   coneGeo.setAttribute('aGround', new THREE.InstancedBufferAttribute(new Float32Array(grounds), 1));

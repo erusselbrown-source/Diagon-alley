@@ -14,6 +14,7 @@ import { GeometryBucket, chamferBox, mergeStatic, normalizeForMerge } from './ki
 import { corbelGeometry } from './kit/bay';
 import { buildWall, type WallMaterials, type WallOpening } from './kit/wall';
 import { createFrame, type StreetLayout } from './street';
+import type { Kit } from './kit/context';
 
 export interface SideAlleys {
   group: THREE.Group;
@@ -22,9 +23,10 @@ export interface SideAlleys {
   stats: Record<string, number>;
 }
 
-export function buildSideAlleys(layout: StreetLayout, lib: MaterialLibrary): SideAlleys {
+export function buildSideAlleys(layout: StreetLayout, lib: MaterialLibrary, kit?: Kit): SideAlleys {
   const group = new THREE.Group();
   group.name = 'side-alleys';
+  void kit;
   const knock = buildKnockturn(layout, lib);
   group.add(knock.group);
   const alcoves = buildAlcoves(layout, lib);

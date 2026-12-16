@@ -26,3 +26,4 @@ export * from './kit/lettering';
 export * from './kit/instances';
 export * from './kit/materials';
 export * from './kit/blenderShell';
+export * from './kit/streetAssets';
