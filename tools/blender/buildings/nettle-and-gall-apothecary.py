@@ -33,7 +33,7 @@ def build():
     h.storey(2.55, wall='timber', mat='tint:plaster:#e9e2cc', jetty=0.25, timber=TIMBER, pattern='close',
              windows=[dict(x=-0.15, w=0.95, h=1.25, z=0.8, kind='casement', cols=2, rows=3, frame=TIMBER, box=('#d8e070',))])
     # storey 3: tile hung, small window
-    h.storey(2.35, wall='tile', mat='tint:plaster:#e9e2cc', jetty=0.2, timber=TIMBER, tile_mat='tint:sandstone:#5e7d6c',
+    h.storey(2.35, wall='tile', mat='tint:plaster:#e9e2cc', jetty=0.2, timber=TIMBER, tile_mat='tint:slate:#86b09a',
              windows=[dict(x=0.1, w=0.8, h=1.1, z=0.75, kind='sash', cols=2, rows=2)])
     top = h.gable_roof(pitch=66, mat='slate-tile', gable='tint:plaster:#e9e2cc', barge=TIMBER, overhang=0.32, fret=True, jetty=0.18,
                        finial=False)

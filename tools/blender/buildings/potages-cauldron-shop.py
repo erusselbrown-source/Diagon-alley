@@ -27,6 +27,9 @@ def cauldron(name, x, y, z, r, mat, legs=True):
     prof = [(0.0, 0.0), (0.1, 0.01), (0.2, 0.05), (0.27, 0.13), (0.3, 0.23), (0.28, 0.33), (0.25, 0.37), (0.29, 0.39), (0.3, 0.42),
             (0.26, 0.42), (0.24, 0.38)]
     objs = [K.lathe(f'{name}-pot', [(a * s, b * s) for a, b in prof], (x, y, z - 0.42 * s), mat, segs=14)]
+    # rolled rim (reads as a cauldron, not a bauble, from below)
+    objs.append(K.tube(f'{name}-rim', [Vector((x + 0.31 * s * math.cos(2 * math.pi * i / 14), y + 0.31 * s * math.sin(2 * math.pi * i / 14), z))
+                                       for i in range(15)], 0.03 * s, 'iron', segs=5))
     # black "contents" disc just under the rim
     objs.append(K.cylinder(f'{name}-in', 0.235 * s, 0.01, (x, y, z - 0.06 * s), 'tint:iron:#1c1a18', segs=12))
     if legs:
@@ -78,8 +81,8 @@ def build():
                    0.018, 'iron', segs=5)
         K.lathe(f'pc-knob{px}', [(0.0, 0), (0.05, 0.02), (0.06, 0.07), (0.03, 0.12), (0.0, 0.16)], (px, rail_y, z1 + 1.9), 'brass', segs=8)
     tiers = [  # rail height, [(x, radius, material)]
-        (G + 1.45, [(-1.08, 0.22, 'iron'), (-0.55, 0.3, 'copper'), (0.08, 0.38, 'iron'), (0.68, 0.26, 'brass'), (1.12, 0.2, 'iron')]),
-        (z1 + 0.6, [(-0.98, 0.3, 'iron'), (-0.3, 0.34, 'brass'), (0.38, 0.4, 'iron'), (1.02, 0.26, 'copper')]),
+        (G + 1.45, [(-1.08, 0.22, 'iron'), (-0.55, 0.3, 'copper'), (0.08, 0.38, 'iron'), (0.68, 0.26, 'iron'), (1.12, 0.2, 'iron')]),
+        (z1 + 0.6, [(-0.98, 0.3, 'iron'), (-0.3, 0.34, 'iron'), (0.38, 0.4, 'iron'), (1.02, 0.26, 'copper')]),
         (z1 + 1.8, [(-0.75, 0.28, 'copper'), (0.0, 0.34, 'iron'), (0.75, 0.3, 'iron')]),
     ]
     for ti, (rz, pots) in enumerate(tiers):

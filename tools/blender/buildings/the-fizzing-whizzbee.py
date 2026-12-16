@@ -16,7 +16,7 @@ W = 4.50
 MAG = 'paint-magenta'
 CREAM = 'paint-cream'
 FRAME = 'tint:oak:#f4efe4'
-TILE = 'tint:sandstone:#e6a0b4'
+TILE = 'tint:plaster:#ec9cb6'
 
 
 def barley(name, x, y, z0, z1, r=0.1):
