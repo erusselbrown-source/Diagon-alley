@@ -190,6 +190,7 @@ export function buildShell(kit: Kit, id: string, opts: ShellOptions = {}): Shell
     const kind = String(x.anchor), n = num('index', 0);
     a.name = String(x.label ?? `${kind}.${n}`);
     a.position.copy(p);
+    a.userData = { ...x }; // anchor props (glTF extras), for module-specific anchors
     anchors.set(a.name, a);
     group.add(a);
 
