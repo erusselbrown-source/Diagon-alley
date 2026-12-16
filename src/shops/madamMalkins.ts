@@ -7,13 +7,17 @@
  * (interiors/malkinsInterior.ts).
  */
 import * as THREE from 'three';
-import { GeometryBucket, PROFILES, buildHangingSign, buildTownhouse, extrudeProfile, mergeStatic, planShopfront, type Animator, type Kit } from '../architecture/kit';
+import { GeometryBucket, PROFILES, buildHangingSign, buildShell, buildTownhouse, extrudeProfile, hasShell, mergeStatic, planShopfront, type Animator, type Kit, type PlacedDisplay } from '../architecture/kit';
+import type { SeededRandom } from '../core/random';
 import { dressWindow } from '../props/dioramas';
 import { buildMalkinsInterior } from './interiors/malkinsInterior';
 import { lathe, merge } from './interiors/roomKit';
 import type { ShopModule } from './index';
 
 const W = 6.4, DEPTH = 8, H0 = 4.2, FLOOR = 0.16;
+const SHELL = 'madam_malkins';
+
+const extGold = (M: Kit['mats']) => M.memo('mk-ext-gold', () => new THREE.MeshStandardMaterial({ color: 0xf0c050, metalness: 1, roughness: 0.28, emissive: 0x5a3800, emissiveIntensity: 0.3 }));
 
 /** A draped swag across the top of a window plus two hanging tails, built as cloth sheets. */
 export function swagDrape(width: number, drop: number, tail: number): THREE.BufferGeometry {
@@ -55,18 +59,49 @@ function windowForm(kit: Kit, robe: THREE.Material): THREE.Group {
   return g;
 }
 
+/** Robes theme, a dress form and swagged velvet drapes in one bow window. */
+function dressMalkinsWindow(kit: Kit, d: PlacedDisplay, i: number, rng: SeededRandom, gold: THREE.Material): Animator[] {
+  const M = kit.mats;
+  const drape = M.memo('mk-drape', () => { const m = M.get('velvet').clone(); m.color.set(0xc23a7a); m.side = THREE.DoubleSide; m.emissive = new THREE.Color(0xa02860); m.emissiveIntensity = 0.35; m.name = 'mk-drape'; return m; });
+  const robes = [M.memo('mk-win-robe-a', () => { const m = M.get('velvet').clone(); m.color.set(0x2a6a5a); m.emissive = new THREE.Color(0x2a6a5a); m.emissiveIntensity = 0.3; m.side = THREE.DoubleSide; m.name = 'mk-win-robe-a'; return m; }),
+    M.memo('mk-win-robe-b', () => { const m = M.get('velvet').clone(); m.color.set(0x5a2a9a); m.emissive = new THREE.Color(0x5a2a9a); m.emissiveIntensity = 0.3; m.side = THREE.DoubleSide; m.name = 'mk-win-robe-b'; return m; })];
+  const animators = dressWindow(kit, d, 'robes', rng, { glow: 0xffd8b8 });
+  const { halfWidth, height } = d.bay.displaySize;
+  const form = windowForm(kit, robes[i % 2]);
+  form.position.set(i ? -0.25 : 0.25, 0, -0.5);
+  form.rotation.y = i ? 0.35 : -0.35;
+  d.anchor.add(form);
+  const sw = new THREE.Mesh(swagDrape(halfWidth * 2 + 0.1, 0.42, Math.min(1.6, height - 0.2)), drape);
+  sw.position.set(0, height - 0.06, -0.02);
+  d.anchor.add(sw);
+  const tb = new GeometryBucket();
+  for (const sx of [-1, 1]) {
+    tb.add(gold, lathe([[0, 0], [0.03, 0.01], [0.04, 0.08], [0.02, 0.12], [0.012, 0.16], [0.02, 0.18], [0, 0.2]], 12), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 0.3, 0.02));
+    tb.add(gold, new THREE.TorusGeometry(0.06, 0.012, 6, 16), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 1.06, 0.0));
+  }
+  tb.add(gold, new THREE.CylinderGeometry(0.018, 0.018, halfWidth * 2 + 0.2, 10).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, height - 0.04, -0.02));
+  for (const sx of [-1, 1]) tb.add(gold, new THREE.SphereGeometry(0.04, 12, 8), new THREE.Matrix4().makeTranslation(sx * (halfWidth + 0.1), height - 0.04, -0.02));
+  d.anchor.add(tb.build('drape-trim'));
+  // bolts of cloth fanned on the window floor
+  if (!kit.instances.has('mk:bolt')) kit.instances.define('mk:bolt', new THREE.CylinderGeometry(0.06, 0.06, 0.5, 16).rotateZ(Math.PI / 2), M.display('velvet', 0.6), false);
+  const cols = [0xc0507a, 0xc89a2a, 0x1f6a4a, 0x2a4a9a, 0x7a2a78];
+  for (let k = 0; k < 4; k++) kit.instances.put('mk:bolt', d.anchor, { x: (i ? 0.45 : -0.45) + (k % 2) * 0.12 * (i ? -1 : 1), y: 0.06 + Math.floor(k / 2) * 0.11, z: -0.15 + (k % 2) * 0.05 }, new THREE.Euler(0, (i ? -1 : 1) * (0.3 + k * 0.25), 0), { x: 1, y: 1, z: 1 }, new THREE.Color(cols[(k + i * 2) % cols.length]));
+  return animators;
+}
+
 export const MADAM_MALKINS: ShopModule = {
   id: 'madam-malkins',
   name: "Madam Malkin's",
   frontage: W,
   depth: DEPTH,
   build({ kit }) {
+    if (hasShell(SHELL)) return buildFromShell(kit);
     const rng = kit.useRng('malkins');
     const M = kit.mats;
     const mauve = M.tinted('paint-cream', 0xd6a2c8, 'mauve');
     const plum = M.get('paint-plum');
     const stucco = M.tinted('plaster', 0xf0c8dc, 'rose-stucco');
-    const gold = M.memo('mk-ext-gold', () => new THREE.MeshStandardMaterial({ color: 0xf0c050, metalness: 1, roughness: 0.28, emissive: 0x5a3800, emissiveIntensity: 0.3 }));
+    const gold = extGold(M);
     const sf = planShopfront(kit, W, {
       height: H0,
       items: [{ kind: 'bay', width: 2, projection: 0.48, panes: [2, 3], facets: 3 }, { kind: 'door', width: 1.3, glazed: true, fanlight: true, openable: true }, { kind: 'bay', width: 2, projection: 0.48, panes: [2, 3], facets: 3 }],
@@ -88,32 +123,7 @@ export const MADAM_MALKINS: ShopModule = {
     const animators: Animator[] = [];
 
     // ---- Windows: robes theme, a dress form each, swagged velvet drapes ------------------------------
-    const drape = M.memo('mk-drape', () => { const m = M.get('velvet').clone(); m.color.set(0xc23a7a); m.side = THREE.DoubleSide; m.emissive = new THREE.Color(0xa02860); m.emissiveIntensity = 0.35; m.name = 'mk-drape'; return m; });
-    const robes = [M.memo('mk-win-robe-a', () => { const m = M.get('velvet').clone(); m.color.set(0x2a6a5a); m.emissive = new THREE.Color(0x2a6a5a); m.emissiveIntensity = 0.3; m.side = THREE.DoubleSide; m.name = 'mk-win-robe-a'; return m; }),
-      M.memo('mk-win-robe-b', () => { const m = M.get('velvet').clone(); m.color.set(0x5a2a9a); m.emissive = new THREE.Color(0x5a2a9a); m.emissiveIntensity = 0.3; m.side = THREE.DoubleSide; m.name = 'mk-win-robe-b'; return m; })];
-    built.displays.forEach((d, i) => {
-      animators.push(...dressWindow(kit, d, 'robes', rng, { glow: 0xffd8b8 }));
-      const { halfWidth, height } = d.bay.displaySize;
-      const form = windowForm(kit, robes[i % 2]);
-      form.position.set(i ? -0.25 : 0.25, 0, -0.5);
-      form.rotation.y = i ? 0.35 : -0.35;
-      d.anchor.add(form);
-      const sw = new THREE.Mesh(swagDrape(halfWidth * 2 + 0.1, 0.42, Math.min(1.6, height - 0.2)), drape);
-      sw.position.set(0, height - 0.06, -0.02);
-      d.anchor.add(sw);
-      const tb = new GeometryBucket();
-      for (const sx of [-1, 1]) {
-        tb.add(gold, lathe([[0, 0], [0.03, 0.01], [0.04, 0.08], [0.02, 0.12], [0.012, 0.16], [0.02, 0.18], [0, 0.2]], 12), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 0.3, 0.02));
-        tb.add(gold, new THREE.TorusGeometry(0.06, 0.012, 6, 16), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.08), height - 1.06, 0.0));
-      }
-      tb.add(gold, new THREE.CylinderGeometry(0.018, 0.018, halfWidth * 2 + 0.2, 10).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, height - 0.04, -0.02));
-      for (const sx of [-1, 1]) tb.add(gold, new THREE.SphereGeometry(0.04, 12, 8), new THREE.Matrix4().makeTranslation(sx * (halfWidth + 0.1), height - 0.04, -0.02));
-      d.anchor.add(tb.build('drape-trim'));
-      // bolts of cloth fanned on the window floor
-      if (!kit.instances.has('mk:bolt')) kit.instances.define('mk:bolt', new THREE.CylinderGeometry(0.06, 0.06, 0.5, 16).rotateZ(Math.PI / 2), M.display('velvet', 0.6), false);
-      const cols = [0xc0507a, 0xc89a2a, 0x1f6a4a, 0x2a4a9a, 0x7a2a78];
-      for (let k = 0; k < 4; k++) kit.instances.put('mk:bolt', d.anchor, { x: (i ? 0.45 : -0.45) + (k % 2) * 0.12 * (i ? -1 : 1), y: 0.06 + Math.floor(k / 2) * 0.11, z: -0.15 + (k % 2) * 0.05 }, new THREE.Euler(0, (i ? -1 : 1) * (0.3 + k * 0.25), 0), { x: 1, y: 1, z: 1 }, new THREE.Color(cols[(k + i * 2) % cols.length]));
-    });
+    built.displays.forEach((d, i) => animators.push(...dressMalkinsWindow(kit, d, i, rng, gold)));
 
     // ---- Upper storeys: window boxes with flowers, gilt keystones ----------------------------------
     if (!kit.instances.has('mk:flower')) {
@@ -187,3 +197,68 @@ export const MADAM_MALKINS: ShopModule = {
 };
 
 function stuccoTrim(M: Kit['mats']): THREE.Material { return M.tinted('plaster', 0xfff4f8, 'stucco-trim'); }
+
+function defineFlowers(kit: Kit): void {
+  const M = kit.mats;
+  if (kit.instances.has('mk:flower')) return;
+  kit.instances.define('mk:flower', merge(new THREE.SphereGeometry(0.045, 8, 6).scale(1, 0.7, 1).translate(0, 0.16, 0), new THREE.CylinderGeometry(0.005, 0.005, 0.16, 4).translate(0, 0.08, 0)), M.display('plaster', 0.5), false);
+  kit.instances.define('mk:leaf', new THREE.IcosahedronGeometry(0.07, 0).scale(1.2, 0.7, 1), M.display('plaster', 0.15), false);
+}
+
+/**
+ * Blender-modelled exterior (tools/blender/buildings/madam_malkins.py): the Regency bow
+ * front, iron balcony, canopy and parapet are shell geometry; dress forms, drapes, flower
+ * boxes and the gilt swinging sign are added here.
+ */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('malkins');
+  const M = kit.mats;
+  const gold = extGold(M);
+  const plum = M.get('paint-plum');
+  const shell = buildShell(kit, SHELL, {
+    fascias: [{ text: "MADAM MALKIN'S", sub: 'Robes & Finery for Every Season', style: 'gold', ground: '#2e0828', wear: 0.02 }],
+    doorLeaf: plum,
+    interior: 'plaster',
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+  const animators: Animator[] = [...shell.animators];
+  shell.displays.forEach((d, i) => animators.push(...dressMalkinsWindow(kit, d, i, rng, gold)));
+
+  // Flower boxes under the pedimented side windows
+  defineFlowers(kit);
+  const boxB = new GeometryBucket();
+  for (const [name, a] of shell.anchors) {
+    if (!name.startsWith('wbox.')) continue;
+    const w = Number(a.userData.width ?? 1), { x, y, z } = a.position;
+    boxB.box(plum, w, 0.22, 0.26, 0.02, { x, y: y - 0.02, z: z + 0.15 });
+    boxB.box(gold, w + 0.02, 0.025, 0.02, 0.005, { x, y: y + 0.06, z: z + 0.285 });
+    for (const sx of [-0.35, 0.35]) boxB.box(M.get('iron'), 0.03, 0.18, 0.18, 0.005, { x: x + sx, y: y - 0.18, z: z + 0.08 }, new THREE.Euler(0.6, 0, 0));
+    for (let k = 0; k < 10; k++) {
+      const fx = x - w / 2 + 0.08 + (k / 9) * (w - 0.16) + rng.range(-0.03, 0.03), fz = z + 0.15 + rng.range(-0.07, 0.07);
+      kit.instances.put('mk:leaf', group, { x: fx, y: y + 0.12 + rng.range(0, 0.04), z: fz }, new THREE.Euler(0, rng.range(0, 6), 0), { x: 1, y: 1, z: 1 }, new THREE.Color(0.25, 0.5, 0.2));
+      kit.instances.put('mk:flower', group, { x: fx + rng.range(-0.03, 0.03), y: y + 0.08, z: fz + rng.range(-0.03, 0.03) }, new THREE.Euler(rng.range(-0.25, 0.25), 0, rng.range(-0.25, 0.25)), { x: 1, y: rng.range(0.8, 1.3), z: 1 }, new THREE.Color(rng.pick([0xff70b0, 0xffffff, 0xffd040, 0xd070ff, 0xff5070])));
+    }
+  }
+  group.add(boxB.build('window-boxes'));
+
+  const sign = buildHangingSign(kit, {
+    armLength: 1.15,
+    board: { width: 0.78, height: 0.5, lettering: { text: 'Robes', sub: '& finery', ground: '#4a1240', style: 'gold', wear: 0.08, seed: 'malkin-sign', italic: true }, frame: gold },
+    length: 0.62,
+  });
+  sign.group.position.copy(shell.anchors.get('sign.0')?.position ?? new THREE.Vector3(W / 2 - 0.2, H0 + 0.4, 0.02));
+  group.add(sign.group);
+  animators.push(sign);
+
+  const door = shell.doors[0];
+  const interior = buildMalkinsInterior(kit, kit.useRng('malkins-interior'), door?.leaves ?? [], {
+    XW: W / 2 - 0.3, left: [-2.6, -2.08], ZB: -DEPTH + 0.3, ZP: -2.15, ZF: -0.3, DX: door?.x ?? 0, VX: 0.95, DW: 0.65, FL: FLOOR, CY: H0 - 0.18,
+  });
+  group.add(interior.group);
+  interior.lights.push({ position: new THREE.Vector3(0, H0 - 0.3, 1.0), color: new THREE.Color(0xffc890), distance: 6.5, decay: 1.5, intensity: () => 5 });
+  interior.lights.push({ position: new THREE.Vector3(0, FLOOR + 2.0, -0.7), color: new THREE.Color(0xffd0a8), distance: 5, decay: 1.6, intensity: () => 4 });
+
+  mergeStatic(group, 'malkins-static');
+  return { group, doors: shell.doors, animators, interior };
+}
