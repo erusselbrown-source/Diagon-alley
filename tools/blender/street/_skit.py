@@ -202,3 +202,20 @@ def arc_moulding(name, profile, cx, cz, a0, a1, material, steps=24, coll=None, c
 
 def wall_box(name, x0, x1, y0, y1, z0, z1, material, bevel=0.0, coll=None):
     return K.box(name, (x1 - x0, y1 - y0, z1 - z0), ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), material, bevel=bevel, coll=coll)
+
+
+class lite:
+    """Context manager: dakit boxes bevel with one segment (≈ 26 faces instead of ≈ 98)
+    while building long runs of small parts (timber framing, joists, glazing bars)."""
+    def __enter__(self):
+        self._box = K.box
+        orig = self._box
+
+        def box(name, size, loc, material, bevel=0.0, rot=(0, 0, 0), segments=2, coll=None):
+            return orig(name, size, loc, material, bevel=bevel, rot=rot, segments=1, coll=coll)
+        K.box = box
+        return self
+
+    def __exit__(self, *exc):
+        K.box = self._box
+        return False
