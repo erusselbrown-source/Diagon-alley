@@ -12,7 +12,7 @@ import { buildStreetSurface } from '../architecture/streetSurface';
 import { buildEntryArchway, type EntryArchway } from '../architecture/entryArchway';
 import { buildSideAlleys } from '../architecture/sideAlleys';
 import { buildStoops } from '../architecture/stoops';
-import { Kit, sanitizeNormals } from '../architecture/kit';
+import { Kit, preloadShells, sanitizeNormals } from '../architecture/kit';
 import { buildShops, planStreet } from '../shops/plan';
 import { HERO_PLACEMENTS } from '../shops/heroes';
 import { createChimneySmoke } from '../fx/chimneySmoke';
@@ -90,6 +90,7 @@ export async function buildAlley(ctx: AlleyContext): Promise<AlleyWorld> {
   // ---- Shops: heroes + procedural fillers along both sides ------------------------
   overlay.set('Raising the shops…');
   await new Promise((r) => setTimeout(r, 0));
+  await preloadShells((d, n) => overlay.set(`Raising the shops… ${d}/${n}`));
   const kit = new Kit(lib);
   const placements = planStreet(STREET, HERO_PLACEMENTS);
   const shops = buildShops(kit, STREET, placements);

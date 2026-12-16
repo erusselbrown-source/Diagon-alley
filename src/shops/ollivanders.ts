@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GeometryBucket, buildHangingSign, buildTownhouse, mergeStatic, planShopfront, sagStorey } from '../architecture/kit';
+import { GeometryBucket, buildHangingSign, buildShell, buildTownhouse, hasShell, mergeStatic, planShopfront, sagStorey, type Kit, type PlacedDisplay } from '../architecture/kit';
 import { dressWindow } from '../props/dioramas';
 import { buildOllivandersInterior } from './interiors/ollivandersInterior';
 import type { ShopModule } from './index';
@@ -17,6 +17,7 @@ export const OLLIVANDERS: ShopModule = {
   frontage: 4.4,
   depth: 8,
   build({ kit }) {
+    if (hasShell('ollivanders')) return buildFromShell(kit);
     const rng = kit.useRng('ollivanders');
     const M = kit.mats;
     const w = 4.4;
@@ -39,9 +40,54 @@ export const OLLIVANDERS: ShopModule = {
     });
     const ground = house.storeys[0];
     const built = sf.build(ground);
-
-    // The window: one wand on a faded purple, gold-piped cushion atop a turned stand.
+    const brass = M.get('brass');
     const bay = built.displays[0];
+
+    windowCushion(kit, built.displays[0]);
+
+    // A little bracket lantern by the door, so the step is warmly lit.
+    {
+      const lb = new GeometryBucket();
+      const lx = w / 2 - 0.14, ly = 2.62, lz = 0.36;
+      const scroll = new THREE.CatmullRomCurve3([new THREE.Vector3(lx, ly + 0.3, 0.1), new THREE.Vector3(lx, ly + 0.36, 0.22), new THREE.Vector3(lx, ly + 0.3, lz), new THREE.Vector3(lx, ly + 0.2, lz)]);
+      lb.add(M.get('iron'), new THREE.TubeGeometry(scroll, 24, 0.012, 6, false));
+      lb.add(M.get('iron'), new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(lx, ly - 0.05, 0.1), new THREE.Vector3(lx, ly + 0.12, 0.2), new THREE.Vector3(lx, ly + 0.3, 0.22)]), 16, 0.009, 6, false));
+      lb.box(navy, 0.1, 0.16, 0.04, 0.01, { x: lx, y: ly + 0.1, z: 0.12 });
+      lb.add(brass, new THREE.ConeGeometry(0.1, 0.1, 6), new THREE.Matrix4().makeTranslation(lx, ly + 0.15, lz));
+      lb.add(brass, new THREE.CylinderGeometry(0.075, 0.06, 0.03, 6), new THREE.Matrix4().makeTranslation(lx, ly - 0.15, lz));
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; lb.add(brass, new THREE.BoxGeometry(0.01, 0.26, 0.01), new THREE.Matrix4().makeTranslation(lx + Math.cos(a) * 0.072, ly - 0.01, lz + Math.sin(a) * 0.072)); }
+      lb.add(M.glow(0xffb458, 1.4), new THREE.CylinderGeometry(0.068, 0.056, 0.25, 6, 1, true), new THREE.Matrix4().makeTranslation(lx, ly - 0.01, lz));
+      lb.add(M.glow(0xfff0c8, 5), new THREE.SphereGeometry(0.02, 8, 6).scale(1, 1.6, 1), new THREE.Matrix4().makeTranslation(lx, ly - 0.03, lz));
+      ground.add(lb.build('olli-door-lantern'));
+    }
+
+    // Behind: hundreds of dusty wand boxes on floor-to-ceiling shelves and in precarious towers.
+    const animators = dressWindow(kit, bay, 'wands', rng, { noFront: true, glow: 0xffb060 });
+
+    sagStorey(house.storeys[1], w, 3.05, 0.13);
+
+    const sign = buildHangingSign(kit, {
+      armLength: 1.0,
+      board: { width: 0.62, height: 0.44, lettering: { text: 'Wands', ground: '#121a34', style: 'gold', wear: 0.65, seed: 'olli-sign', italic: true }, frame: navy },
+      length: 0.6,
+    });
+    sign.group.position.set(w / 2 - 0.32, 1.25, 0.02);
+    house.storeys[1].add(sign.group);
+
+    // ---- Walk-in shop behind the door ---------------------------------------------
+    const d0 = built.doors[0];
+    const interior = buildOllivandersInterior(kit, kit.useRng('ollivanders-interior'), { x: d0?.x ?? 1.21, leaves: d0?.leaves ?? [] });
+    house.group.add(interior.group);
+
+    mergeStatic(house.group, 'ollivanders-static');
+    return { group: house.group, doors: built.doors, animators: [sign, ...animators], interior };
+  },
+};
+
+/** The window: one wand on a faded purple, gold-piped cushion atop a turned stand. */
+function windowCushion(kit: Kit, bay: PlacedDisplay): void {
+    // The window: one wand on a faded purple, gold-piped cushion atop a turned stand.
+  const M = kit.mats;
     const brass = M.get('brass');
     const velvet = M.tinted('velvet', new THREE.Color(2.1, 1.75, 2.2), 'olli-velvet-window');
     const cushion = new THREE.Group();
@@ -95,42 +141,23 @@ export const OLLIVANDERS: ShopModule = {
     cushion.position.set(0, 0, bay.bay.displaySize.depth * 0.35);
     cushion.traverse((o) => { o.castShadow = true; });
     bay.anchor.add(cushion);
+}
 
-    // A little bracket lantern by the door, so the step is warmly lit.
-    {
-      const lb = new GeometryBucket();
-      const lx = w / 2 - 0.14, ly = 2.62, lz = 0.36;
-      const scroll = new THREE.CatmullRomCurve3([new THREE.Vector3(lx, ly + 0.3, 0.1), new THREE.Vector3(lx, ly + 0.36, 0.22), new THREE.Vector3(lx, ly + 0.3, lz), new THREE.Vector3(lx, ly + 0.2, lz)]);
-      lb.add(M.get('iron'), new THREE.TubeGeometry(scroll, 24, 0.012, 6, false));
-      lb.add(M.get('iron'), new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(lx, ly - 0.05, 0.1), new THREE.Vector3(lx, ly + 0.12, 0.2), new THREE.Vector3(lx, ly + 0.3, 0.22)]), 16, 0.009, 6, false));
-      lb.box(navy, 0.1, 0.16, 0.04, 0.01, { x: lx, y: ly + 0.1, z: 0.12 });
-      lb.add(brass, new THREE.ConeGeometry(0.1, 0.1, 6), new THREE.Matrix4().makeTranslation(lx, ly + 0.15, lz));
-      lb.add(brass, new THREE.CylinderGeometry(0.075, 0.06, 0.03, 6), new THREE.Matrix4().makeTranslation(lx, ly - 0.15, lz));
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; lb.add(brass, new THREE.BoxGeometry(0.01, 0.26, 0.01), new THREE.Matrix4().makeTranslation(lx + Math.cos(a) * 0.072, ly - 0.01, lz + Math.sin(a) * 0.072)); }
-      lb.add(M.glow(0xffb458, 1.4), new THREE.CylinderGeometry(0.068, 0.056, 0.25, 6, 1, true), new THREE.Matrix4().makeTranslation(lx, ly - 0.01, lz));
-      lb.add(M.glow(0xfff0c8, 5), new THREE.SphereGeometry(0.02, 8, 6).scale(1, 1.6, 1), new THREE.Matrix4().makeTranslation(lx, ly - 0.03, lz));
-      ground.add(lb.build('olli-door-lantern'));
-    }
-
-    // Behind: hundreds of dusty wand boxes on floor-to-ceiling shelves and in precarious towers.
-    const animators = dressWindow(kit, bay, 'wands', rng, { noFront: true, glow: 0xffb060 });
-
-    sagStorey(house.storeys[1], w, 3.05, 0.13);
-
-    const sign = buildHangingSign(kit, {
-      armLength: 1.0,
-      board: { width: 0.62, height: 0.44, lettering: { text: 'Wands', ground: '#121a34', style: 'gold', wear: 0.65, seed: 'olli-sign', italic: true }, frame: navy },
-      length: 0.6,
-    });
-    sign.group.position.set(w / 2 - 0.32, 1.25, 0.02);
-    house.storeys[1].add(sign.group);
-
-    // ---- Walk-in shop behind the door ---------------------------------------------
-    const d0 = built.doors[0];
-    const interior = buildOllivandersInterior(kit, kit.useRng('ollivanders-interior'), { x: d0?.x ?? 1.21, leaves: d0?.leaves ?? [] });
-    house.group.add(interior.group);
-
-    mergeStatic(house.group, 'ollivanders-static');
-    return { group: house.group, doors: built.doors, animators: [sign, ...animators], interior };
-  },
-};
+/** Blender-modelled exterior (tools/blender/buildings/ollivanders.py). */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('ollivanders');
+  const shell = buildShell(kit, 'ollivanders', {
+    fascias: [{ text: 'OLLIVANDERS', sub: 'Wandmakers of Very Long Standing', style: 'gold', ground: '#141d3c', wear: 0.48 }],
+    doorLeaf: kit.mats.get('paint-indigo'),
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+  const bay = shell.displays[0];
+  windowCushion(kit, bay);
+  const animators = [...shell.animators, ...dressWindow(kit, bay, 'wands', rng, { noFront: true, glow: 0xffb060 })];
+  const d0 = shell.doors[0];
+  const interior = buildOllivandersInterior(kit, kit.useRng('ollivanders-interior'), { x: d0?.x ?? 1.21, leaves: d0?.leaves ?? [] });
+  group.add(interior.group);
+  mergeStatic(group, 'ollivanders-static');
+  return { group, doors: shell.doors, animators, interior };
+}
