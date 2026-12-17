@@ -8,13 +8,15 @@
  * (interiors/apothecaryInterior.ts).
  */
 import * as THREE from 'three';
-import { GeometryBucket, buildHangingSign, buildTownhouse, mergeStatic, planShopfront, type Animator, type Kit } from '../architecture/kit';
+import { GeometryBucket, buildHangingSign, buildShell, buildTownhouse, hasShell, mergeStatic, planShopfront, type Animator, type Kit, type PlacedDisplay } from '../architecture/kit';
+import type { SeededRandom } from '../core/random';
 import { dressWindow } from '../props/dioramas';
 import { buildApothecaryInterior } from './interiors/apothecaryInterior';
 import { lathe, merge } from './interiors/roomKit';
 import type { ShopModule } from './index';
 
 const W = 5.5, DEPTH = 8, H0 = 3.9, FLOOR = 0.32;
+const SHELL = 'apothecary';
 
 /** A glass show-globe on a brass foot: returns the glass (separately, for transparency) and the liquid. */
 function showGlobe(kit: Kit, liquid: number, r: number): THREE.Group {
@@ -66,12 +68,44 @@ function mortarBody(kit: Kit): THREE.Group {
   return g;
 }
 
+/** Apothecary dressing, three show-globes and a rail of drying herbs in the bow window. */
+function dressApothecaryWindow(kit: Kit, d: PlacedDisplay, rng: SeededRandom): Animator[] {
+  const M = kit.mats;
+  if (!kit.instances.has('ap:herb')) {
+    kit.instances.define('ap:herb', merge(
+      new THREE.ConeGeometry(0.07, 0.34, 7, 1, true).translate(0, -0.17, 0).rotateX(Math.PI),
+      new THREE.CylinderGeometry(0.018, 0.018, 0.05, 6).translate(0, -0.02, 0),
+    ), M.display('plaster', 0.12), false);
+  }
+  const animators = dressWindow(kit, d, 'apothecary', rng, { glow: 0xc89058 });
+  const { halfWidth, height } = d.bay.displaySize;
+  const globes: [number, number, number][] = [[-halfWidth * 0.62, 0x2ee88a, 0.2], [0, 0xff3ea8, 0.24], [halfWidth * 0.62, 0x3cb4ff, 0.2]];
+  for (const [x, col, r] of globes) {
+    const sg = showGlobe(kit, col, r);
+    sg.position.set(x, 0.0, -0.62 + (x === 0 ? -0.12 : 0));
+    d.anchor.add(sg);
+  }
+  // a brass rail across the top of the glass, hung with drying herbs
+  const rail = new GeometryBucket();
+  rail.add(M.get('brass'), new THREE.CylinderGeometry(0.014, 0.014, halfWidth * 2 - 0.1, 8).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, height - 0.14, -0.08));
+  for (const sx of [-1, 1]) rail.add(M.get('brass'), new THREE.SphereGeometry(0.03, 10, 8), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.05), height - 0.14, -0.08));
+  d.anchor.add(rail.build('herb-rail'));
+  const herbCols = [0x6a8a3a, 0x8a7a3a, 0x9a5a7a, 0x5a7a4a, 0xa08840];
+  const n = Math.round(halfWidth * 2 / 0.16);
+  for (let k = 0; k < n; k++) {
+    const x = -halfWidth + 0.1 + (k * (halfWidth * 2 - 0.2)) / (n - 1);
+    kit.instances.put('ap:herb', d.anchor, { x, y: height - 0.15, z: -0.08 }, new THREE.Euler(rng.range(-0.08, 0.08), rng.range(0, 6), rng.range(-0.08, 0.08)), { x: 1, y: rng.range(0.75, 1.15), z: 1 }, new THREE.Color(rng.pick(herbCols)));
+  }
+  return animators;
+}
+
 export const APOTHECARY: ShopModule = {
   id: 'apothecary',
   name: 'Slug & Jiggers Apothecary',
   frontage: W,
   depth: DEPTH,
   build({ kit }) {
+    if (hasShell(SHELL)) return buildFromShell(kit);
     const rng = kit.useRng('apothecary');
     const M = kit.mats;
     const teal = M.get('paint-teal');
@@ -99,33 +133,7 @@ export const APOTHECARY: ShopModule = {
     const animators: Animator[] = [];
 
     // ---- The bow window: apothecary dressing, show-globes, drying herbs --------------------------------
-    if (!kit.instances.has('ap:herb')) {
-      kit.instances.define('ap:herb', merge(
-        new THREE.ConeGeometry(0.07, 0.34, 7, 1, true).translate(0, -0.17, 0).rotateX(Math.PI),
-        new THREE.CylinderGeometry(0.018, 0.018, 0.05, 6).translate(0, -0.02, 0),
-      ), M.display('plaster', 0.12), false);
-    }
-    built.displays.forEach((d) => {
-      animators.push(...dressWindow(kit, d, 'apothecary', rng, { glow: 0xc89058 }));
-      const { halfWidth, height } = d.bay.displaySize;
-      const globes: [number, number, number][] = [[-halfWidth * 0.62, 0x2ee88a, 0.2], [0, 0xff3ea8, 0.24], [halfWidth * 0.62, 0x3cb4ff, 0.2]];
-      for (const [x, col, r] of globes) {
-        const sg = showGlobe(kit, col, r);
-        sg.position.set(x, 0.0, -0.62 + (x === 0 ? -0.12 : 0));
-        d.anchor.add(sg);
-      }
-      // a brass rail across the top of the glass, hung with drying herbs
-      const rail = new GeometryBucket();
-      rail.add(M.get('brass'), new THREE.CylinderGeometry(0.014, 0.014, halfWidth * 2 - 0.1, 8).rotateZ(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, height - 0.14, -0.08));
-      for (const sx of [-1, 1]) rail.add(M.get('brass'), new THREE.SphereGeometry(0.03, 10, 8), new THREE.Matrix4().makeTranslation(sx * (halfWidth - 0.05), height - 0.14, -0.08));
-      d.anchor.add(rail.build('herb-rail'));
-      const herbCols = [0x6a8a3a, 0x8a7a3a, 0x9a5a7a, 0x5a7a4a, 0xa08840];
-      const n = Math.round(halfWidth * 2 / 0.16);
-      for (let k = 0; k < n; k++) {
-        const x = -halfWidth + 0.1 + (k * (halfWidth * 2 - 0.2)) / (n - 1);
-        kit.instances.put('ap:herb', d.anchor, { x, y: height - 0.15, z: -0.08 }, new THREE.Euler(rng.range(-0.08, 0.08), rng.range(0, 6), rng.range(-0.08, 0.08)), { x: 1, y: rng.range(0.75, 1.15), z: 1 }, new THREE.Color(rng.pick(herbCols)));
-      }
-    });
+    built.displays.forEach((d) => animators.push(...dressApothecaryWindow(kit, d, rng)));
 
     // ---- First floor: herb window boxes; a painted pestle roundel in the gable -------------------------
     if (!kit.instances.has('ap:sprig')) kit.instances.define('ap:sprig', new THREE.IcosahedronGeometry(0.075, 0).scale(1, 1.3, 1), M.display('plaster', 0.15), false);
@@ -170,3 +178,54 @@ export const APOTHECARY: ShopModule = {
     return { group: house.group, doors: built.doors, animators, interior };
   },
 };
+
+/**
+ * Blender-modelled exterior (tools/blender/buildings/apothecary.py): the crooked jettied
+ * house, bottle-glass oriel, carboys and lanterns are shell geometry; the show-globe window,
+ * the herb box and the swinging gilded mortar stay dynamic here.
+ */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('apothecary');
+  const M = kit.mats;
+  const teal = M.get('paint-teal');
+  const gold = M.memo('ap-ext-gold', () => new THREE.MeshStandardMaterial({ color: 0xf2c04a, metalness: 1, roughness: 0.3, emissive: 0x4a3000, emissiveIntensity: 0.35 }));
+  const shell = buildShell(kit, SHELL, {
+    fascias: [{ text: 'SLUG & JIGGERS', sub: 'Apothecary · Remedies & Rarities', style: 'gold', ground: '#0e2e26', wear: 0.04 }],
+    doorLeaf: M.tinted('paint-emerald', 0x1c5a46, 'ap-bottle-green'),
+    interior: 'plaster',
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+  const animators: Animator[] = [...shell.animators];
+  for (const d of shell.displays) animators.push(...dressApothecaryWindow(kit, d, rng));
+
+  if (!kit.instances.has('ap:sprig')) kit.instances.define('ap:sprig', new THREE.IcosahedronGeometry(0.075, 0).scale(1, 1.3, 1), M.display('plaster', 0.15), false);
+  const boxB = new GeometryBucket();
+  for (const [name, a] of shell.anchors) {
+    if (!name.startsWith('wbox.')) continue;
+    const w = Number(a.userData.width ?? 1.4), { x, y, z } = a.position;
+    boxB.box(teal, w, 0.22, 0.26, 0.02, { x, y: y - 0.02, z: z + 0.15 });
+    boxB.box(gold, w + 0.02, 0.025, 0.02, 0.005, { x, y: y + 0.05, z: z + 0.285 });
+    for (const sx of [-w / 2 + 0.15, w / 2 - 0.15]) boxB.box(M.get('iron'), 0.03, 0.18, 0.18, 0.005, { x: x + sx, y: y - 0.18, z: z + 0.08 }, new THREE.Euler(0.6, 0, 0));
+    for (let k = 0; k < 12; k++) {
+      const fx = x - w / 2 + 0.1 + (k / 11) * (w - 0.2) + rng.range(-0.03, 0.03);
+      kit.instances.put('ap:sprig', group, { x: fx, y: y + 0.15 + rng.range(0, 0.06), z: z + 0.15 + rng.range(-0.06, 0.06) }, new THREE.Euler(0, rng.range(0, 6), 0), { x: 1, y: rng.range(0.8, 1.4), z: 1 }, new THREE.Color(rng.pick([0x4a8a3a, 0x6aa040, 0x3a7a5a, 0x9a70c0, 0xd0c050])));
+    }
+  }
+  group.add(boxB.build('herb-boxes'));
+
+  const sign = buildHangingSign(kit, { armLength: 1.1, body: mortarBody(kit), length: 0.7 });
+  sign.group.position.copy(shell.anchors.get('mortar.0')?.position ?? new THREE.Vector3(W / 2 - 0.35, H0 + 0.6, 0.36));
+  group.add(sign.group);
+  animators.push(sign);
+
+  const door = shell.doors[0];
+  const interior = buildApothecaryInterior(kit, kit.useRng('apothecary-interior'), door?.leaves ?? [], {
+    XW: W / 2 - 0.3, ZB: -DEPTH + 0.3, ZP: -2.15, ZF: -0.3, DX: door?.x ?? 1.62, VX: 0.9, DW: 0.6, FL: FLOOR, CY: H0 - 0.18,
+  });
+  group.add(interior.group);
+  interior.lights.push({ position: new THREE.Vector3(0, H0 - 0.2, 0.9), color: new THREE.Color(0xffc080), distance: 6, decay: 1.5, intensity: () => 4.5 });
+
+  mergeStatic(group, 'apothecary-static');
+  return { group, doors: shell.doors, animators, interior };
+}

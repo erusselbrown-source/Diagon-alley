@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import {
-  GeometryBucket, buildTownhouse, letteringMaterial, mergeStatic, planShopfront, type Animator, type Kit,
+  GeometryBucket, buildShell, buildTownhouse, hasShell, letteringMaterial, mergeStatic, planShopfront, type Animator, type Kit,
 } from '../architecture/kit';
 import { dressWindow } from '../props/dioramas';
 import { buildWheezesInterior } from './interiors/wheezesInterior';
@@ -15,6 +15,7 @@ import type { ShopModule } from './index';
 
 const W = 9.6;
 const CYCLE = 10;
+const SHELL = 'weasleys_wheezes';
 
 /** Chasing marquee bulbs along a set of points (one InstancedMesh). */
 function marquee(points: THREE.Vector3[], parent: THREE.Object3D, phase = 0): Animator {
@@ -230,6 +231,7 @@ export const WEASLEY_WHEEZES: ShopModule = {
   frontage: W,
   depth: 9,
   build({ kit }) {
+    if (hasShell(SHELL)) return buildFromShell(kit);
     const rng = kit.useRng('wheezes');
     const M = kit.mats;
     const orange = M.get('paint-weasley'), violet = M.get('paint-violet'), magenta = M.get('paint-magenta'), brass = M.get('brass');
@@ -316,3 +318,58 @@ export const WEASLEY_WHEEZES: ShopModule = {
     return { group: house.group, doors: built.doors, animators, interior };
   },
 };
+
+/** Points carried by a shell anchor (`pts`, game frame, relative to the anchor). */
+function anchorPoints(a: THREE.Object3D | undefined): THREE.Vector3[] {
+  const f = (a?.userData.pts ?? []) as number[];
+  const out: THREE.Vector3[] = [];
+  for (let i = 0; i + 2 < f.length; i += 3) out.push(new THREE.Vector3(f[i], f[i + 1], f[i + 2]).add(a!.position));
+  return out;
+}
+
+/**
+ * Blender-modelled exterior (tools/blender/buildings/weasleys_wheezes.py): the static
+ * building, its bills and the showman's stage come from the shell; the chasing marquee
+ * bulbs, the WWW roundel and the clockwork showman stay here.
+ */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('wheezes');
+  const M = kit.mats;
+  const shell = buildShell(kit, SHELL, {
+    fascias: [{ text: "WEASLEYS' WIZARD WHEEZES", sub: 'Purveyors of Pranks, Puzzles & Pyrotechnics', style: 'neon', ground: '#2a0f45', wear: 0.05 }],
+    doorLeaf: M.get('paint-weasley'),
+    interior: 'plaster',
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+  const animators: Animator[] = [...shell.animators];
+  for (const d of shell.displays) animators.push(...dressWindow(kit, d, 'jokes', rng, { glow: 0xff9ae6 }));
+
+  // Chasing marquee bulbs round the portal + under the fascia, and along the bell gable.
+  const bulbs = new THREE.Group();
+  bulbs.name = 'wheezes-bulbs';
+  bulbs.userData.keep = true;
+  group.add(bulbs);
+  animators.push(marquee(anchorPoints(shell.anchors.get('marquee.0')), bulbs));
+  animators.push(marquee(anchorPoints(shell.anchors.get('marquee.1')), bulbs, 1));
+
+  const medalAt = shell.anchors.get('medal.0');
+  if (medalAt) {
+    const r = Number(medalAt.userData.radius ?? 0.55);
+    const medal = new THREE.Mesh(new THREE.CircleGeometry(r, 40), letteringMaterial({ text: 'WWW', aspect: 1, ground: '#ff7a1a', style: 'neon', border: true, wear: 0.02, seed: 'www' }));
+    medal.position.copy(medalAt.position);
+    group.add(medal);
+  }
+
+  const man = showman(kit);
+  const stage = shell.anchors.get('showman.0');
+  man.group.position.copy(stage?.position ?? new THREE.Vector3(0, 4.78, 0.82));
+  group.add(man.group);
+  animators.push(man.animator);
+
+  const interior = buildWheezesInterior(kit, kit.useRng('wheezes-interior'), shell.doors[0]?.leaves ?? []);
+  group.add(interior.group);
+
+  mergeStatic(group, 'wheezes-static');
+  return { group, doors: shell.doors, animators, interior };
+}

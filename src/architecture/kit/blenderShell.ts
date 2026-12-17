@@ -189,6 +189,7 @@ export function buildShell(kit: Kit, id: string, opts: ShellOptions = {}): Shell
     const a = new THREE.Object3D();
     const kind = String(x.anchor), n = num('index', 0);
     a.name = String(x.label ?? `${kind}.${n}`);
+    a.userData = { ...x }; // anchor props (e.g. `pts` polylines) for module-specific decoration
     a.position.copy(p);
     a.userData = { ...x }; // anchor props (glTF extras), for module-specific anchors
     anchors.set(a.name, a);
@@ -221,15 +222,20 @@ export function buildShell(kit: Kit, id: string, opts: ShellOptions = {}): Shell
       const bay: Bay = { group: new THREE.Group(), display: a, hole: { x: -halfWidth, y: p.y, width: halfWidth * 2, height }, displaySize: { halfWidth, depth, interiorDepth, height } };
       displays[n] = { anchor: a, bay, kind: depth > 0.05 ? 'bay' : 'window', theme: typeof x.theme === 'string' ? x.theme : undefined, glow };
     } else if (kind === 'fascia') {
-      const f = opts.fascias?.[n];
+      // Lettering from the module, else from the anchor itself (posters/bills authored in Blender).
+      const f = opts.fascias?.[n] ?? (typeof x.text === 'string'
+        ? { text: x.text, sub: typeof x.sub === 'string' ? x.sub : undefined, style: str('style', 'gold') as LetterStyle, ground: str('ground', '#1a1a1a'), wear: num('wear', 0.2), italic: !!x.italic }
+        : undefined);
       if (!f) continue;
       const w = num('width', 3), h = num('height', 0.45);
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), letteringMaterial({
         text: f.text, sub: f.sub, aspect: w / h, ground: f.ground ?? str('ground', '#1a1a1a'), style: f.style ?? 'gold', wear: f.wear ?? 0.3, seed: `${id}-${n}`, italic: f.italic,
+        resolution: typeof x.resolution === 'number' ? x.resolution : undefined,
       }));
       plane.position.copy(p);
       plane.position.z += 0.004;
       plane.rotation.x = num('tilt', 0);
+      plane.rotation.z = num('roll', 0);
       group.add(plane);
     } else if (kind === 'hang') {
       const sign = buildHangingSign(kit, {

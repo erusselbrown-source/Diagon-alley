@@ -9,7 +9,7 @@
  * Walk-in interior: shops/interiors/quidditchInterior.ts.
  */
 import * as THREE from 'three';
-import { buildHangingSign, buildTownhouse, mergeStatic, planShopfront, type Animator, type Kit } from '../architecture/kit';
+import { buildHangingSign, buildShell, buildTownhouse, hasShell, mergeStatic, planShopfront, type Animator, type Kit, type PlacedDisplay } from '../architecture/kit';
 import { SeededRandom } from '../core/random';
 import { dressWindow } from '../props/dioramas';
 import { TEAMS, buildQuidditchInterior, posterTexture } from './interiors/quidditchInterior';
@@ -19,6 +19,7 @@ const W = 6.6;
 const DEPTH = 9;
 const H0 = 4.5;
 const FLOOR = 0.16;
+const SHELL = 'quidditch_supplies';
 
 /** Crimson/gold awning canvas (stripes along the slope; tiles across). */
 function awningTexture(seed: string): THREE.CanvasTexture {
@@ -225,12 +226,51 @@ function banner(kit: Kit, team: number): { group: THREE.Group; anim: Animator } 
   };
 }
 
+/** Team hangings in front of the diorama's back shelving: colour instead of a wall of dark balls. */
+function teamWall(bay: PlacedDisplay): void {
+  const { halfWidth, interiorDepth, height } = bay.bay.displaySize;
+  const tex = teamWallTexture();
+  const w = (halfWidth + 0.06) * 2, h = height + 0.05;
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.3, roughness: 0.9 }));
+  wall.position.set(0, h / 2, -interiorDepth + 0.1 + 0.3);
+  wall.name = 'qq-team-wall';
+  bay.anchor.add(wall);
+}
+
+/** Bunting of team pennants strung from a to c (one mesh), sagging by `sag`. */
+function bunting(kit: Kit, a: THREE.Vector3, c: THREE.Vector3, sag: number, parent: THREE.Object3D): void {
+  const M = kit.mats;
+  const brass = M.get('brass');
+  const atlas = pennantAtlas();
+  const mat = M.memo('qq-pennant-out', () => new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.08 }));
+  const curve = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(c, 0.5).add(new THREE.Vector3(0, -sag, 0.12)), c);
+  const pos: number[] = [], nor: number[] = [], uvs: number[] = [];
+  const n = 15;
+  for (let i = 1; i < n; i++) {
+    const p = curve.getPointAt(i / n);
+    const ti = i % TEAMS.length, u0 = ti / TEAMS.length, u1 = (ti + 1) / TEAMS.length;
+    const hw = 0.12, h = 0.36;
+    pos.push(p.x - hw, p.y, p.z, p.x + hw, p.y, p.z, p.x, p.y - h, p.z + 0.03);
+    for (let k = 0; k < 3; k++) nor.push(0, 0, 1);
+    uvs.push(u0, 1, u1, 1, (u0 + u1) / 2, 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  parent.add(new THREE.Mesh(geo, mat));
+  const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, 0.005, 4, false), M.get('paint-cream'));
+  parent.add(cord);
+  for (const p of [a, c]) { const hook = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), brass); hook.position.copy(p); parent.add(hook); }
+}
+
 export const QUIDDITCH_SUPPLIES: ShopModule = {
   id: 'quality-quidditch-supplies',
   name: 'Quality Quidditch Supplies',
   frontage: W,
   depth: DEPTH,
   build({ kit }) {
+    if (hasShell(SHELL)) return buildFromShell(kit);
     const rng = kit.useRng('quidditch');
     const M = kit.mats;
     const crimson = M.tinted('paint-oxblood', 0xffd8d0, 'qq-crimson-out');
@@ -261,16 +301,7 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
     const animators: Animator[] = [];
     built.displays.forEach((d) => animators.push(...dressWindow(kit, d, 'quidditch', rng, { floatingBroom: d.kind === 'bay', glow: 0xffc070 })));
     const bay = built.displays.find((d) => d.kind === 'bay')!;
-    {
-      // Team hangings in front of the diorama's back shelving: colour instead of a wall of dark balls.
-      const { halfWidth, interiorDepth, height } = bay.bay.displaySize;
-      const tex = teamWallTexture();
-      const w = (halfWidth + 0.06) * 2, h = height + 0.05;
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.3, roughness: 0.9 }));
-      wall.position.set(0, h / 2, -interiorDepth + 0.1 + 0.3);
-      wall.name = 'qq-team-wall';
-      bay.anchor.add(wall);
-    }
+    teamWall(bay);
 
     // ---- Striped awning over the shopfront, mounted above the fascia ----
     const aw = awning(kit, W - 0.24, 1.0, 0.42, 'BROOMS · BALLS · TEAM ROBES · REPAIRS');
@@ -278,30 +309,7 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
     g1.add(aw);
 
     // ---- Bunting of team pennants across the first floor ----
-    {
-      const atlas = pennantAtlas();
-      const mat = M.memo('qq-pennant-out', () => new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.85, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.08 }));
-      const a = new THREE.Vector3(-W / 2 + 0.2, 2.95, 0.12), c = new THREE.Vector3(W / 2 - 0.2, 2.95, 0.12);
-      const curve = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(c, 0.5).add(new THREE.Vector3(0, -0.55, 0.12)), c);
-      const pos: number[] = [], nor: number[] = [], uvs: number[] = [];
-      const n = 15;
-      for (let i = 1; i < n; i++) {
-        const p = curve.getPointAt(i / n);
-        const ti = i % TEAMS.length, u0 = ti / TEAMS.length, u1 = (ti + 1) / TEAMS.length;
-        const hw = 0.12, h = 0.36;
-        pos.push(p.x - hw, p.y, p.z, p.x + hw, p.y, p.z, p.x, p.y - h, p.z + 0.03);
-        for (let k = 0; k < 3; k++) nor.push(0, 0, 1);
-        uvs.push(u0, 1, u1, 1, (u0 + u1) / 2, 0);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      g1.add(new THREE.Mesh(geo, mat));
-      const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, 0.005, 4, false), M.get('paint-cream'));
-      g1.add(cord);
-      for (const p of [a, c]) { const hook = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), brass); hook.position.copy(p); g1.add(hook); }
-    }
+    bunting(kit, new THREE.Vector3(-W / 2 + 0.2, 2.95, 0.12), new THREE.Vector3(W / 2 - 0.2, 2.95, 0.12), 0.55, g1);
 
     // ---- Team banners on iron poles + the swinging trade sign ----
     for (const [x, y, ti, st] of [[-W / 2 + 0.38, 2.35, 0, g1], [0, 2.55, 1, g2]] as const) {
@@ -327,3 +335,52 @@ export const QUIDDITCH_SUPPLIES: ShopModule = {
     return { group: house.group, doors: built.doors, animators, interior };
   },
 };
+
+/** Points carried by a shell anchor (`pts`, game frame, relative to the anchor). */
+function anchorPoints(a: THREE.Object3D | undefined): THREE.Vector3[] {
+  const f = (a?.userData.pts ?? []) as number[];
+  const out: THREE.Vector3[] = [];
+  for (let i = 0; i + 2 < f.length; i += 3) out.push(new THREE.Vector3(f[i], f[i + 1], f[i + 2]).add(a!.position));
+  return out;
+}
+
+/**
+ * Blender-modelled exterior (tools/blender/buildings/quidditch_supplies.py): the pitch-stand
+ * balcony, hoop window and goal-hoop gable are static shell geometry; the floating broom
+ * diorama, team bunting, rippling banners and the swinging sign stay dynamic here.
+ */
+function buildFromShell(kit: Kit) {
+  const rng = kit.useRng('quidditch');
+  const M = kit.mats;
+  const shell = buildShell(kit, SHELL, {
+    fascias: [{ text: 'QUALITY QUIDDITCH SUPPLIES', sub: 'Brooms · Balls · Robes · Repairs', style: 'gold', ground: '#5a0e14', wear: 0.12 }],
+    doorLeaf: M.get('paint-emerald'),
+    interior: 'plaster',
+  });
+  const group = new THREE.Group();
+  group.add(shell.group);
+  const animators: Animator[] = [...shell.animators];
+  for (const d of shell.displays) animators.push(...dressWindow(kit, d, 'quidditch', rng, { floatingBroom: d.kind === 'bay', glow: 0xffc070 }));
+  const bay = shell.displays.find((d) => d.kind === 'bay');
+  if (bay) teamWall(bay);
+
+  const ends = anchorPoints(shell.anchors.get('bunting.0'));
+  if (ends.length >= 2) bunting(kit, ends[0], ends[ends.length - 1], Number(shell.anchors.get('bunting.0')!.userData.sag ?? 0.45), group);
+
+  for (const [i, team] of [[0, 0], [1, 1]] as const) {
+    const at = shell.anchors.get(`banner.${i}`);
+    if (!at) continue;
+    const bn = banner(kit, team);
+    bn.group.position.copy(at.position);
+    group.add(bn.group);
+    animators.push(bn.anim);
+  }
+
+  const interior = buildQuidditchInterior(kit, kit.useRng('quidditch-interior'), {
+    width: W, depth: DEPTH, storeyHeight: H0, floor: FLOOR, door: shell.doors[0] ?? { x: 2.12, width: 1.3, floor: FLOOR, leaves: [] },
+  });
+  group.add(interior.group);
+
+  mergeStatic(group, 'quidditch-static');
+  return { group, doors: shell.doors, animators, interior };
+}
