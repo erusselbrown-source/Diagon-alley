@@ -12,7 +12,7 @@ import { buildStreetSurface } from '../architecture/streetSurface';
 import { buildEntryArchway, type EntryArchway } from '../architecture/entryArchway';
 import { buildSideAlleys } from '../architecture/sideAlleys';
 import { buildStoops } from '../architecture/stoops';
-import { Kit, preloadShells, sanitizeNormals } from '../architecture/kit';
+import { Kit, preloadShells, preloadStreetAssets, sanitizeNormals } from '../architecture/kit';
 import { buildShops, planStreet } from '../shops/plan';
 import { HERO_PLACEMENTS } from '../shops/heroes';
 import { createChimneySmoke } from '../fx/chimneySmoke';
@@ -76,7 +76,9 @@ export async function buildAlley(ctx: AlleyContext): Promise<AlleyWorld> {
   const stats: Record<string, number> = { ...surface.stats, buildMs: 0 };
 
   // ---- Entry courtyard & magic archway ----------------------------------------
-  const archway = buildEntryArchway(STREET, lib);
+  await preloadStreetAssets(); // Blender street pieces (portal, lamp posts, Knockturn…)
+  const kit = new Kit(lib);
+  const archway = buildEntryArchway(STREET, lib, kit);
   scene.add(archway.group);
   Object.assign(stats, archway.stats);
   ctx.camera.position.copy(archway.viewpoint.position);
@@ -84,14 +86,13 @@ export async function buildAlley(ctx: AlleyContext): Promise<AlleyWorld> {
   ctx.controls.update();
 
   // ---- Knockturn mouth, alcoves, stoops -----------------------------------------
-  const side = buildSideAlleys(STREET, lib);
+  const side = buildSideAlleys(STREET, lib, kit);
   scene.add(side.group);
 
   // ---- Shops: heroes + procedural fillers along both sides ------------------------
   overlay.set('Raising the shops…');
   await new Promise((r) => setTimeout(r, 0));
   await preloadShells((d, n) => overlay.set(`Raising the shops… ${d}/${n}`));
-  const kit = new Kit(lib);
   const placements = planStreet(STREET, HERO_PLACEMENTS);
   const shops = buildShops(kit, STREET, placements);
   scene.add(shops.group);

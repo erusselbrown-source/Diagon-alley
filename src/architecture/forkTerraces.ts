@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { SeededRandom } from '../core/random';
-import { buildTownhouse, mergeByCell, type Kit, type StoreySpec } from './kit';
+import { buildStreetPiece, buildTownhouse, hasStreetAsset, mergeByCell, type Kit, type StoreySpec } from './kit';
 import type { WallOpening } from './kit/wall';
 import { createFrame, type Side, type StreetLayout } from './street';
 import type { MistCard } from '../fx/mist';
@@ -27,6 +27,8 @@ export function buildForkTerraces(kit: Kit, layout: StreetLayout): ForkFraming {
   const trims = ['paint-emerald', 'paint-indigo', 'paint-oxblood', 'paint-mustard', 'paint-plum'] as const;
   const honey = M.tinted('oak', 0xffd49a, 'honey');
   let houses = 0;
+  // Blender townhouse shells (tools/blender/street/terrace_*.py), mixed with kit-built houses.
+  const SHELLS = ([['terrace_a', 5.0], ['terrace_b', 6.0], ['terrace_c', 4.6], ['terrace_d', 5.5]] as const).filter(([id]) => hasStreetAsset(id));
   const mist: MistCard[] = [];
   const f = createFrame();
 
@@ -36,6 +38,25 @@ export function buildForkTerraces(kit: Kit, layout: StreetLayout): ForkFraming {
     for (const [side, s0] of [[outer, 3.4], [inner, 15.6]] as const) {
       let s = s0;
       while (s < 38) {
+        const fits = SHELLS.filter(([, sw]) => sw <= 40 - s);
+        if (fits.length && rng.chance(0.75)) {
+          const [id, sw] = rng.pick([...fits]);
+          const tr = layout.laneFrontageTransform(lane, side, s, sw);
+          const piece = buildStreetPiece(M, id);
+          piece.group.matrixAutoUpdate = false;
+          piece.group.matrix.copy(tr.matrix);
+          for (const a of piece.anchors) {
+            if (a.kind !== 'smoke' || !a.name.endsWith('-0')) continue; // one plume per stack (smoke is fill-rate heavy)
+            const o = new THREE.Object3D();
+            o.position.copy(a.position);
+            piece.group.add(o);
+            kit.smoke.push({ anchor: o, local: new THREE.Vector3() });
+          }
+          raw.add(piece.group);
+          houses++;
+          s += sw;
+          continue;
+        }
         const w = Math.min(rng.range(4.4, 6.6), 40 - s);
         const tr = layout.laneFrontageTransform(lane, side, s, w);
         const label = `${lane.name}-${side}-${Math.round(s)}`;

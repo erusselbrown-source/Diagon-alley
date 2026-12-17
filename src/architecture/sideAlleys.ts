@@ -14,6 +14,10 @@ import { GeometryBucket, chamferBox, mergeStatic, normalizeForMerge } from './ki
 import { corbelGeometry } from './kit/bay';
 import { buildWall, type WallMaterials, type WallOpening } from './kit/wall';
 import { createFrame, type StreetLayout } from './street';
+import type { Kit } from './kit/context';
+import { buildHangingSign } from './kit/sign';
+import type { LetterStyle } from './kit/lettering';
+import { buildStreetPiece, hasStreetAsset } from './kit/streetAssets';
 
 export interface SideAlleys {
   group: THREE.Group;
@@ -22,10 +26,10 @@ export interface SideAlleys {
   stats: Record<string, number>;
 }
 
-export function buildSideAlleys(layout: StreetLayout, lib: MaterialLibrary): SideAlleys {
+export function buildSideAlleys(layout: StreetLayout, lib: MaterialLibrary, kit?: Kit): SideAlleys {
   const group = new THREE.Group();
   group.name = 'side-alleys';
-  const knock = buildKnockturn(layout, lib);
+  const knock = buildKnockturn(layout, lib, kit);
   group.add(knock.group);
   const alcoves = buildAlcoves(layout, lib);
   group.add(alcoves);
@@ -36,7 +40,7 @@ export function buildSideAlleys(layout: StreetLayout, lib: MaterialLibrary): Sid
 // Knockturn Alley
 // ---------------------------------------------------------------------------
 
-function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary): { group: THREE.Group; leaf: THREE.Object3D } {
+function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary, kit?: Kit): { group: THREE.Group; leaf: THREE.Object3D } {
   const group = new THREE.Group();
   group.name = 'knockturn-alley';
   const { lane, gateS } = layout.knockturn;
@@ -65,8 +69,12 @@ function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary): { group: TH
   darkOak.color.setRGB(0.35, 0.3, 0.28);
   darkOak.name = 'oak-sooty';
 
+  // Crooked, jettied Blender buildings lining the lane (tools/blender/street/knockturn.py),
+  // bent along the lane's curve; else the kit's brick walls with a single jetty.
+  const modelled = !!kit && hasStreetAsset('knockturn');
+  if (modelled) group.add(buildKnockturnBuildings(layout, kit!));
   // Walls on both sides of the lane, starting where they meet the main building line.
-  for (const side of [-1, 1]) {
+  for (const side of modelled ? [] : [-1, 1]) {
     const dl = side * (hw + 0.22);
     const at = (s: number) => { S.frame(s, f); return new THREE.Vector3(f.x + f.nx * dl, f.y, f.z + f.nz * dl); };
     let s0 = 0;
@@ -195,6 +203,93 @@ function buildKnockturn(layout: StreetLayout, lib: MaterialLibrary): { group: TH
     .setPosition(f.x, f.y + 0.02, f.z);
   group.add(gate.group);
   return { group, leaf: gate.leaf };
+}
+
+/**
+ * Place the Blender lane piece: its frame is x across the lane (+x = lane right),
+ * y along the lane from the mouth, z up from the lane floor. Each vertex is bent onto
+ * the lane curve, and y is offset per x so y = 0 lies on the main street's building line.
+ */
+function buildKnockturnBuildings(layout: StreetLayout, kit: Kit): THREE.Group {
+  const { lane, s: ks } = layout.knockturn;
+  const S = lane.sampler;
+  const W = layout.widthAtS(ks);
+  const f = createFrame();
+  const lateralAt = (s: number, x: number) => { S.frame(s, f); return layout.lateralOf(f.x + f.nx * x, f.z + f.nz * x, ks) + W / 2; };
+  // s where the lateral line x crosses the building line (bisection; lateral decreases with s)
+  const sLineTable: number[] = [];
+  for (let x = -4; x <= 4.001; x += 0.5) {
+    let a = -2, b = 8;
+    for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (lateralAt(m, x) > 0) a = m; else b = m; }
+    sLineTable.push((a + b) / 2);
+  }
+  const sLine = (x: number) => {
+    const u = THREE.MathUtils.clamp((x + 4) / 0.5, 0, sLineTable.length - 1.001);
+    const i = Math.floor(u);
+    return sLineTable[i] + (sLineTable[i + 1] - sLineTable[i]) * (u - i);
+  };
+  const warp = (bx: number, by: number, bz: number, out: THREE.Vector3) => {
+    S.frame(sLine(bx) + by, f);
+    return out.set(f.x + f.nx * bx, f.y + bz, f.z + f.nz * bx);
+  };
+  const piece = buildStreetPiece(kit.mats, 'knockturn');
+  const group = new THREE.Group();
+  group.name = 'knockturn-buildings';
+  const p = new THREE.Vector3();
+  for (const child of [...piece.group.children]) {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) continue;
+    const g = mesh.geometry.clone();
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    const nrm = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+    for (let i = 0; i < pos.count; i++) {
+      // glTF (x, y, z) = Blender (x, z, −y)
+      const bx = pos.getX(i), by = -pos.getZ(i), bz = pos.getY(i);
+      warp(bx, by, bz, p);
+      pos.setXYZ(i, p.x, p.y, p.z);
+      if (nrm) {
+        // rotate the normal into the local lane frame (x → n, y → t, z → up)
+        const nx = nrm.getX(i), ny = -nrm.getZ(i), nz = nrm.getY(i);
+        nrm.setXYZ(i, f.nx * nx + f.tx * ny, nz, f.nz * nx + f.tz * ny);
+      }
+    }
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mesh.material);
+    m.name = mesh.name;
+    m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow;
+    group.add(m);
+  }
+  for (const a of piece.anchors) {
+    const bx = a.position.x, by = -a.position.z, bz = a.position.y;
+    warp(bx, by, bz, p);
+    if (a.kind === 'smoke') {
+      if (!a.name.endsWith('-0')) continue; // one plume per stack
+      const o = new THREE.Object3D();
+      o.position.copy(p);
+      group.add(o);
+      kit.smoke.push({ anchor: o, local: new THREE.Vector3() });
+    } else if (a.kind === 'hang') {
+      const x = a.props;
+      const num = (k: string, d: number) => (typeof x[k] === 'number' ? (x[k] as number) : d);
+      const sign = buildHangingSign(kit, {
+        armLength: num('arm', 1),
+        board: {
+          width: num('width', 0.9), height: num('height', 0.34),
+          lettering: { text: String(x.text ?? ''), ground: String(x.ground ?? '#1d1a17'), style: String(x.style ?? 'cream') as LetterStyle, wear: 0.6, seed: 'knockturn-street-sign' },
+          frame: kit.mats.tinted('oak', 0x2e2620, 'knockturn-sign-frame'),
+        },
+        length: 0.5,
+      });
+      // Arm straight out from the building line into the main street.
+      layout.sampler.frame(ks, f);
+      sign.group.position.copy(p);
+      sign.group.rotation.y = Math.atan2(f.nx, f.nz);
+      sign.group.userData.keep = true;
+      group.add(sign.group);
+      kit.animators.push(sign);
+    }
+  }
+  return group;
 }
 
 /** Wrought-iron double gate with spear-topped bars, arched overthrow, scrolls and a hanging sign. Faces +Z. */
