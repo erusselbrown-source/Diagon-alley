@@ -88,7 +88,21 @@ const ALIASES: Record<string, [MaterialId, string]> = {
 function isMaterialId(id: string): id is MaterialId { return BASE_IDS.has(id) || id.startsWith(PAINT_PREFIX); }
 
 /** Resolve a GLB material name to a kit material plus the UV world size it tiles at (0 = leave UVs). */
-function resolve(kit: Kit, name: string, opts: ShellOptions): { mat: THREE.Material; ws: number } | null {
+/**
+ * Shared vertex-coloured variant of a library material: every shell's tints of one
+ * texture batch into a single material (and so one draw per street cell), with the
+ * tint carried as a per-vertex colour multiplier instead of a cloned material.
+ */
+function vc(kit: Kit, id: MaterialId): THREE.Material {
+  return kit.mats.memo(`shell-vc:${id}`, () => {
+    const m = kit.mats.get(id).clone();
+    m.vertexColors = true;
+    m.name = `${id}~vc`;
+    return m;
+  });
+}
+
+function resolve(kit: Kit, name: string, opts: ShellOptions): { mat: THREE.Material; ws: number; tint?: THREE.Color } | null {
   const M = kit.mats;
   if (name.startsWith('lettering:')) return null;
   if (name === 'glass-shop' || name === 'glass') return { mat: shopGlass(kit), ws: 0 };
@@ -103,13 +117,13 @@ function resolve(kit: Kit, name: string, opts: ShellOptions): { mat: THREE.Mater
   if (name.startsWith('tint:')) {
     const [, id, hex] = name.split(':');
     if (!isMaterialId(id)) return null;
-    return { mat: M.tinted(id, hex, hex), ws: M.worldSize(id) };
+    return { mat: vc(kit, id), ws: M.worldSize(id), tint: new THREE.Color(hex) };
   }
   if (ALIASES[name]) {
     const [id, hex] = ALIASES[name];
-    return { mat: M.tinted(id, hex, `alias-${name}`), ws: M.worldSize(id) };
+    return { mat: vc(kit, id), ws: M.worldSize(id), tint: new THREE.Color(hex) };
   }
-  if (isMaterialId(name)) return { mat: M.get(name), ws: M.worldSize(name) };
+  if (isMaterialId(name)) return { mat: vc(kit, name), ws: M.worldSize(name), tint: new THREE.Color(1, 1, 1) };
   console.warn(`[blenderShell] unknown material "${name}"`);
   return { mat: M.get('plaster'), ws: M.worldSize('plaster') };
 }
@@ -149,7 +163,7 @@ export function buildShell(kit: Kit, id: string, opts: ShellOptions = {}): Shell
       const name = String(mesh.userData.mat ?? (mesh.parent?.userData.mat) ?? '');
       const r = resolve(kit, name, opts);
       if (!r) return;
-      const key = `${id}/${mesh.uuid}/${r.ws}`;
+      const key = `${id}/${mesh.uuid}/${r.ws}/${r.tint?.getHexString() ?? ''}`;
       let g = geomCache.get(key);
       if (!g) {
         g = toFloat(mesh.geometry);
@@ -160,6 +174,11 @@ export function buildShell(kit: Kit, id: string, opts: ShellOptions = {}): Shell
           for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / r.ws, (1 - uv.getY(i)) / r.ws);
         }
         if (!g.getAttribute('normal')) g.computeVertexNormals();
+        if (r.tint) {
+          const n = g.getAttribute('position').count, c = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) { c[i * 3] = r.tint.r; c[i * 3 + 1] = r.tint.g; c[i * 3 + 2] = r.tint.b; }
+          g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+        }
         geomCache.set(key, g);
       }
       const m = new THREE.Mesh(g, r.mat);

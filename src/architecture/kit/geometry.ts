@@ -87,12 +87,18 @@ export function sanitizeNormals(g: THREE.BufferGeometry): number {
   return fixed;
 }
 
-/** Non-indexed, position/normal/uv only, no groups — safe for mergeGeometries. */
-export function normalizeForMerge(g: THREE.BufferGeometry): THREE.BufferGeometry {
+/**
+ * Non-indexed, position/normal/uv only (plus a vertex colour for vertex-coloured
+ * materials, white if missing), no groups — safe for mergeGeometries.
+ */
+export function normalizeForMerge(g: THREE.BufferGeometry): THREE.BufferGeometry { return normalizeGeometry(g, false); }
+
+function normalizeGeometry(g: THREE.BufferGeometry, keepColor: boolean): THREE.BufferGeometry {
   const out = g.index ? g.toNonIndexed() : g;
   for (const name of Object.keys(out.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv') out.deleteAttribute(name);
+    if (name !== 'position' && name !== 'normal' && name !== 'uv' && !(keepColor && name === 'color')) out.deleteAttribute(name);
   }
+  if (keepColor && !out.getAttribute('color')) out.setAttribute('color', new THREE.BufferAttribute(new Float32Array(out.getAttribute('position').count * 3).fill(1), 3));
   if (!out.getAttribute('normal')) out.computeVertexNormals();
   if (!out.getAttribute('uv')) boxProjectUVs(out);
   sanitizeNormals(out);
@@ -215,7 +221,7 @@ export function mergeStatic(root: THREE.Object3D, name = 'static'): THREE.Group 
     if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material)) return;
     const mm = m.material as THREE.Material;
     if (mm.transparent && mm.blending !== THREE.NormalBlending) return;
-    const g = normalizeForMerge(m.geometry.clone());
+    const g = normalizeGeometry(m.geometry.clone(), mm.vertexColors);
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
     let list = buckets.get(m.material as THREE.Material);
     if (!list) buckets.set(m.material as THREE.Material, (list = []));
@@ -264,7 +270,7 @@ export function mergeByCell(root: THREE.Object3D, cell = 24, name = 'batched'): 
     const key = `${mat.uuid}|${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}`;
     let bk = buckets.get(key);
     if (!bk) buckets.set(key, (bk = { mat, geos: [] }));
-    const g = normalizeForMerge(m.geometry.clone());
+    const g = normalizeGeometry(m.geometry.clone(), mat.vertexColors);
     g.applyMatrix4(m.matrixWorld);
     bk.geos.push(g);
     victims.push(m);
