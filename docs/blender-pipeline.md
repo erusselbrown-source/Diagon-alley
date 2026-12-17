@@ -70,3 +70,22 @@ then port the change back into the script (the script is the source of truth).
 
 `/tmp`-style quick renders: open the `.blend` with Cycles CPU (Workbench/EEVEE need a
 GPU) — or run the game and screenshot (see `docs/` screenshots workflow).
+
+## Street pieces (non-shop architecture & furniture)
+
+`tools/blender/street/<id>.py` → `src/assets/street/<id>.glb` via
+`build.py --street <id>` (or `--street --all`); helpers in `street/_skit.py`
+(`lathe_fn` + `flutes`, `poly_tube`, `voussoir`, `arc_moulding`, `S.lite()` for
+one-segment bevels on long runs of small parts). Game side: `kit/streetAssets.ts`
+(`preloadStreetAssets()` in `world/alley.ts`; `streetGeometry(id, mat, ws)` for
+InstancedMesh use, `buildStreetPiece(mats, id)` for placed groups with `lamp.N`,
+`fascia.N`, `hang.N`, `smoke.N` anchors).
+
+- `entry_arch` — street-side gatehouse of the courtyard archway (shop frame, placed
+  turned 180° at courtyard z = −1.51; its soffit is where the animated bricks land).
+- `streetlamp` — lamp post (`iron` + `glass` meshes), instanced by `props/streetlamps.ts`;
+  keeps the lantern proportions the mantle/cone expect (panes 3.34–3.90 m, mantle 3.62 m).
+- `knockturn` — LANE frame (x across, y along the lane from the mouth); `sideAlleys.ts`
+  bends it along the lane curve and shears y = 0 onto the main building line.
+- `terrace_a…d` — townhouse shells picked by `forkTerraces.ts` (75 %, rest kit-built).
+- Keep smoke to one plume per stack (`smoke.*-0`): swiftshader crashes on smoke fill-rate.
